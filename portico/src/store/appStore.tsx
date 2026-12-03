@@ -8,10 +8,17 @@ import {
 } from 'react'
 import {
   DEMO_TENANT_ID,
+  INITIAL_AMENITIES,
+  INITIAL_ANNOUNCEMENTS,
   INITIAL_BALANCES,
+  INITIAL_BOOKINGS,
   INITIAL_COMPLIANCE,
+  INITIAL_DOCS,
   INITIAL_PAYMENTS,
   INITIAL_REQUESTS,
+  INITIAL_UPGRADES,
+  type AlertStatus,
+  type AmenityBooking,
   type ChatMessage,
   type MaintenanceRequest,
   type MarketBalance,
@@ -21,14 +28,18 @@ import {
   type RequestStatus,
   type Role,
 } from '../data/seed'
+import { buildAlerts, buildRentInsights, buildTenantPatterns } from '../lib/insights'
 
-const STORAGE_KEY = 'portico-v1'
+const STORAGE_KEY = 'portico-v2'
 
 interface Persisted {
   payments: RentPayment[]
   requests: MaintenanceRequest[]
   balances: MarketBalance[]
   chat: ChatMessage[]
+  bookings: AmenityBooking[]
+  alertStatuses: Record<string, AlertStatus>
+  tenantAutopay: boolean
 }
 
 interface AppStore {
@@ -42,15 +53,29 @@ interface AppStore {
     description: string
     category: RequestCategory
     priority: RequestPriority
+    preferredWindow?: string
   }) => void
   updateRequestStatus: (id: string, status: RequestStatus) => void
   balances: MarketBalance[]
   markBalancePaid: (id: string) => void
   compliance: typeof INITIAL_COMPLIANCE
+  upgrades: typeof INITIAL_UPGRADES
+  announcements: typeof INITIAL_ANNOUNCEMENTS
+  amenities: typeof INITIAL_AMENITIES
+  docs: typeof INITIAL_DOCS
+  bookings: AmenityBooking[]
+  bookAmenity: (amenityId: string, slot: string) => void
   chat: ChatMessage[]
   sendChat: (text: string) => void
+  alertStatuses: Record<string, AlertStatus>
+  setAlertStatus: (id: string, status: AlertStatus) => void
+  tenantAutopay: boolean
+  setTenantAutopay: (on: boolean) => void
   resetDemo: () => void
   tenantId: string
+  patterns: ReturnType<typeof buildTenantPatterns>
+  rentInsights: ReturnType<typeof buildRentInsights>
+  alerts: ReturnType<typeof buildAlerts>
 }
 
 const AppContext = createContext<AppStore | null>(null)
@@ -70,7 +95,7 @@ function defaultChat(): ChatMessage[] {
     {
       id: 'm0',
       role: 'bot',
-      text: 'Hello — I am Portico Assist. Ask about rent, maintenance, or how to submit a work request.',
+      text: 'Hi — Portico Assist here. Ask about rent, amenities, documents, or how to submit a work request.',
       at: new Date().toISOString(),
     },
   ]
@@ -79,21 +104,27 @@ function defaultChat(): ChatMessage[] {
 function botReply(text: string): string {
   const q = text.toLowerCase()
   if (q.includes('rent') || q.includes('pay')) {
-    return 'Rent is due on the 1st. You can review your balance on the Home tab. For ACH questions, message your landlord from a service request with category “Question”.'
+    return 'Rent is due on the 1st. Your Home tab shows the current balance, and Documents holds receipts. Autopay can be toggled under Home.'
   }
-  if (q.includes('maintenance') || q.includes('repair') || q.includes('fix')) {
-    return 'Use Submit Request to open a service ticket. Include the unit, urgency, and photos if helpful. Your landlord sees it instantly on their Maintenance board.'
+  if (q.includes('amenity') || q.includes('rooftop') || q.includes('parking') || q.includes('book')) {
+    return 'Open Amenities to reserve the rooftop lounge, guest parking, or bike bay. Pick an open slot and it appears under your bookings.'
   }
-  if (q.includes('work') || q.includes('plumber') || q.includes('hvac')) {
-    return 'Describe the work needed under Submit Request and pick a category (plumbing, HVAC, electrical, appliance, or general). High-urgency tickets are flagged for same-day triage.'
+  if (q.includes('document') || q.includes('lease') || q.includes('receipt')) {
+    return 'Your lease, receipts, and resident handbook live under Documents. They are sample files in this demo.'
   }
-  if (q.includes('insurance') || q.includes('tax')) {
-    return 'Insurance and tax calendars are managed by your landlord in Portico. Tenants typically keep renter’s insurance current — ask if a certificate of insurance is required for your lease.'
+  if (q.includes('maintenance') || q.includes('repair') || q.includes('fix') || q.includes('work')) {
+    return 'Use Submit Request for repairs or work needed. Add a preferred time window so your landlord can schedule around you.'
+  }
+  if (q.includes('upgrade') || q.includes('locker') || q.includes('package')) {
+    return 'Cedar Court recently added package lockers and unit upgrades like quartz counters. Check Announcements for building updates.'
+  }
+  if (q.includes('deposit')) {
+    return 'Security deposits are set in your lease. Landlords may review deposit levels when payment patterns or unit upgrades change — ask before renewal.'
   }
   if (q.includes('hello') || q.includes('hi') || q.includes('hey')) {
-    return 'Welcome. I can help with rent timing, service requests, and what to include when something needs work.'
+    return 'Welcome. I can help with rent timing, amenities, documents, and service requests.'
   }
-  return 'I can help with rent status, maintenance requests, and work orders. Try asking “When is rent due?” or “How do I report a leak?”'
+  return 'Try asking about rent due dates, booking amenities, documents, or how to report a repair.'
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
@@ -109,12 +140,42 @@ export function AppProvider({ children }: { children: ReactNode }) {
     saved?.balances ?? INITIAL_BALANCES,
   )
   const [chat, setChat] = useState<ChatMessage[]>(saved?.chat ?? defaultChat())
-  const compliance = INITIAL_COMPLIANCE
+  const [bookings, setBookings] = useState<AmenityBooking[]>(
+    saved?.bookings ?? INITIAL_BOOKINGS,
+  )
+  const [alertStatuses, setAlertStatuses] = useState<Record<string, AlertStatus>>(
+    saved?.alertStatuses ?? {},
+  )
+  const [tenantAutopay, setTenantAutopay] = useState(saved?.tenantAutopay ?? true)
 
   useEffect(() => {
-    const payload: Persisted = { payments, requests, balances, chat }
+    const payload: Persisted = {
+      payments,
+      requests,
+      balances,
+      chat,
+      bookings,
+      alertStatuses,
+      tenantAutopay,
+    }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
-  }, [payments, requests, balances, chat])
+  }, [payments, requests, balances, chat, bookings, alertStatuses, tenantAutopay])
+
+  const patterns = useMemo(() => buildTenantPatterns(payments), [payments])
+  const rentInsights = useMemo(
+    () => buildRentInsights(payments, INITIAL_UPGRADES),
+    [payments],
+  )
+  const alerts = useMemo(
+    () =>
+      buildAlerts({
+        payments,
+        requests,
+        balances,
+        overrides: alertStatuses,
+      }),
+    [payments, requests, balances, alertStatuses],
+  )
 
   const value = useMemo<AppStore>(
     () => ({
@@ -131,13 +192,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
                   amountPaid: p.amountDue,
                   paidDate: new Date().toISOString().slice(0, 10),
                   method: p.method ?? 'Manual',
+                  daysLate: 0,
                 }
               : p,
           ),
         )
       },
       requests,
-      addRequest: ({ title, description, category, priority }) => {
+      addRequest: ({ title, description, category, priority, preferredWindow }) => {
         const now = new Date().toISOString()
         const next: MaintenanceRequest = {
           id: `r${Date.now()}`,
@@ -151,6 +213,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           createdAt: now,
           updatedAt: now,
           unit: '2B',
+          preferredWindow,
         }
         setRequests((prev) => [next, ...prev])
       },
@@ -169,36 +232,69 @@ export function AppProvider({ children }: { children: ReactNode }) {
           prev.map((b) => (b.id === id ? { ...b, status: 'paid' } : b)),
         )
       },
-      compliance,
+      compliance: INITIAL_COMPLIANCE,
+      upgrades: INITIAL_UPGRADES,
+      announcements: INITIAL_ANNOUNCEMENTS,
+      amenities: INITIAL_AMENITIES,
+      docs: INITIAL_DOCS,
+      bookings,
+      bookAmenity: (amenityId, slot) => {
+        setBookings((prev) => [
+          {
+            id: `bk${Date.now()}`,
+            amenityId,
+            tenantId: DEMO_TENANT_ID,
+            slot,
+            createdAt: new Date().toISOString(),
+          },
+          ...prev,
+        ])
+      },
       chat,
       sendChat: (text) => {
         const trimmed = text.trim()
         if (!trimmed) return
         const now = new Date().toISOString()
-        const userMsg: ChatMessage = {
-          id: `u${Date.now()}`,
-          role: 'user',
-          text: trimmed,
-          at: now,
-        }
-        const botMsg: ChatMessage = {
-          id: `b${Date.now() + 1}`,
-          role: 'bot',
-          text: botReply(trimmed),
-          at: now,
-        }
-        setChat((prev) => [...prev, userMsg, botMsg])
+        setChat((prev) => [
+          ...prev,
+          { id: `u${Date.now()}`, role: 'user', text: trimmed, at: now },
+          { id: `b${Date.now() + 1}`, role: 'bot', text: botReply(trimmed), at: now },
+        ])
       },
+      alertStatuses,
+      setAlertStatus: (id, status) => {
+        setAlertStatuses((prev) => ({ ...prev, [id]: status }))
+      },
+      tenantAutopay,
+      setTenantAutopay,
       resetDemo: () => {
         setPayments(INITIAL_PAYMENTS)
         setRequests(INITIAL_REQUESTS)
         setBalances(INITIAL_BALANCES)
         setChat(defaultChat())
+        setBookings(INITIAL_BOOKINGS)
+        setAlertStatuses({})
+        setTenantAutopay(true)
         localStorage.removeItem(STORAGE_KEY)
       },
       tenantId: DEMO_TENANT_ID,
+      patterns,
+      rentInsights,
+      alerts,
     }),
-    [role, payments, requests, balances, chat, compliance],
+    [
+      role,
+      payments,
+      requests,
+      balances,
+      chat,
+      bookings,
+      alertStatuses,
+      tenantAutopay,
+      patterns,
+      rentInsights,
+      alerts,
+    ],
   )
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

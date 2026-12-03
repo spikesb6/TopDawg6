@@ -1,6 +1,6 @@
 export type Role = 'landlord' | 'tenant'
 
-export type PaymentStatus = 'paid' | 'pending' | 'late' | 'partial'
+export type PaymentStatus = 'paid' | 'pending' | 'late' | 'partial' | 'missed'
 
 export type RequestStatus = 'open' | 'in_progress' | 'scheduled' | 'resolved'
 export type RequestPriority = 'low' | 'medium' | 'high' | 'urgent'
@@ -12,6 +12,9 @@ export type RequestCategory =
   | 'general'
   | 'question'
 
+export type AlertSeverity = 'critical' | 'high' | 'medium' | 'info'
+export type AlertStatus = 'new' | 'acknowledged' | 'in_progress' | 'resolved'
+
 export interface Property {
   id: string
   name: string
@@ -20,6 +23,7 @@ export interface Property {
   image: string
   monthlyRentTotal: number
   equityNote: string
+  marketRentHint: number
 }
 
 export interface Tenant {
@@ -30,6 +34,10 @@ export interface Tenant {
   propertyId: string
   leaseEnd: string
   phone: string
+  monthlyRent: number
+  deposit: number
+  moveIn: string
+  autopay: boolean
 }
 
 export interface RentPayment {
@@ -43,6 +51,8 @@ export interface RentPayment {
   paidDate?: string
   status: PaymentStatus
   method?: string
+  daysLate?: number
+  note?: string
 }
 
 export interface MaintenanceRequest {
@@ -57,6 +67,7 @@ export interface MaintenanceRequest {
   createdAt: string
   updatedAt: string
   unit: string
+  preferredWindow?: string
 }
 
 export interface ComplianceItem {
@@ -81,11 +92,69 @@ export interface MarketBalance {
   status: 'upcoming' | 'due' | 'overdue' | 'paid'
 }
 
+export interface PropertyUpgrade {
+  id: string
+  propertyId: string
+  unit?: string
+  title: string
+  completedAt: string
+  cost: number
+  rentUpliftMonthly: number
+  depositSuggestion: number
+  notes: string
+}
+
+export interface Announcement {
+  id: string
+  propertyId: string
+  title: string
+  body: string
+  postedAt: string
+  audience: 'all' | 'tenants'
+}
+
+export interface Amenity {
+  id: string
+  propertyId: string
+  name: string
+  description: string
+  slots: string[]
+}
+
+export interface AmenityBooking {
+  id: string
+  amenityId: string
+  tenantId: string
+  slot: string
+  createdAt: string
+}
+
+export interface ResidentDoc {
+  id: string
+  tenantId: string
+  title: string
+  kind: 'lease' | 'receipt' | 'notice' | 'guide'
+  updatedAt: string
+}
+
 export interface ChatMessage {
   id: string
   role: 'bot' | 'user'
   text: string
   at: string
+}
+
+export interface AlertItem {
+  id: string
+  severity: AlertSeverity
+  title: string
+  detail: string
+  createdAt: string
+  status: AlertStatus
+  category: 'rent' | 'maintenance' | 'compliance' | 'balance' | 'insight'
+  relatedTenantId?: string
+  relatedPropertyId?: string
+  actionHint: string
 }
 
 export const PROPERTIES: Property[] = [
@@ -98,6 +167,7 @@ export const PROPERTIES: Property[] = [
       'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=1600&q=80',
     monthlyRentTotal: 18400,
     equityNote: 'Stabilized multifamily · 94% occupied',
+    marketRentHint: 2450,
   },
   {
     id: 'p2',
@@ -108,6 +178,7 @@ export const PROPERTIES: Property[] = [
       'https://images.unsplash.com/photo-1570129477492-45c003edd2be?auto=format&fit=crop&w=1600&q=80',
     monthlyRentTotal: 5200,
     equityNote: 'Owner-adjacent duplex · both units leased',
+    marketRentHint: 2750,
   },
   {
     id: 'p3',
@@ -118,6 +189,7 @@ export const PROPERTIES: Property[] = [
       'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1600&q=80',
     monthlyRentTotal: 2750,
     equityNote: 'Long-term tenant · renewing May 2027',
+    marketRentHint: 2950,
   },
 ]
 
@@ -130,6 +202,10 @@ export const TENANTS: Tenant[] = [
     propertyId: 'p1',
     leaseEnd: '2027-03-31',
     phone: '(503) 555-0142',
+    monthlyRent: 2300,
+    deposit: 2300,
+    moveIn: '2024-04-01',
+    autopay: true,
   },
   {
     id: 't2',
@@ -139,6 +215,10 @@ export const TENANTS: Tenant[] = [
     propertyId: 'p1',
     leaseEnd: '2026-11-30',
     phone: '(503) 555-0198',
+    monthlyRent: 2100,
+    deposit: 2100,
+    moveIn: '2023-12-01',
+    autopay: false,
   },
   {
     id: 't3',
@@ -148,6 +228,10 @@ export const TENANTS: Tenant[] = [
     propertyId: 'p2',
     leaseEnd: '2027-01-15',
     phone: '(206) 555-0117',
+    monthlyRent: 2600,
+    deposit: 2600,
+    moveIn: '2025-01-15',
+    autopay: true,
   },
   {
     id: 't4',
@@ -157,6 +241,10 @@ export const TENANTS: Tenant[] = [
     propertyId: 'p3',
     leaseEnd: '2027-05-01',
     phone: '(541) 555-0164',
+    monthlyRent: 2750,
+    deposit: 2750,
+    moveIn: '2022-05-01',
+    autopay: false,
   },
 ]
 
@@ -164,8 +252,9 @@ export const TENANTS: Tenant[] = [
 export const DEMO_TENANT_ID = 't1'
 
 export const INITIAL_PAYMENTS: RentPayment[] = [
+  // Maya — reliable
   {
-    id: 'pay1',
+    id: 'pay-m1',
     tenantId: 't1',
     propertyId: 'p1',
     period: 'March 2026',
@@ -175,43 +264,10 @@ export const INITIAL_PAYMENTS: RentPayment[] = [
     paidDate: '2026-02-28',
     status: 'paid',
     method: 'ACH',
+    daysLate: 0,
   },
   {
-    id: 'pay2',
-    tenantId: 't2',
-    propertyId: 'p1',
-    period: 'March 2026',
-    amountDue: 2100,
-    amountPaid: 0,
-    dueDate: '2026-03-01',
-    status: 'late',
-  },
-  {
-    id: 'pay3',
-    tenantId: 't3',
-    propertyId: 'p2',
-    period: 'March 2026',
-    amountDue: 2600,
-    amountPaid: 2600,
-    dueDate: '2026-03-01',
-    paidDate: '2026-03-01',
-    status: 'paid',
-    method: 'Card',
-  },
-  {
-    id: 'pay4',
-    tenantId: 't4',
-    propertyId: 'p3',
-    period: 'March 2026',
-    amountDue: 2750,
-    amountPaid: 1375,
-    dueDate: '2026-03-01',
-    paidDate: '2026-03-01',
-    status: 'partial',
-    method: 'ACH',
-  },
-  {
-    id: 'pay5',
+    id: 'pay-m2',
     tenantId: 't1',
     propertyId: 'p1',
     period: 'February 2026',
@@ -221,18 +277,153 @@ export const INITIAL_PAYMENTS: RentPayment[] = [
     paidDate: '2026-01-30',
     status: 'paid',
     method: 'ACH',
+    daysLate: 0,
   },
   {
-    id: 'pay6',
+    id: 'pay-m3',
+    tenantId: 't1',
+    propertyId: 'p1',
+    period: 'January 2026',
+    amountDue: 2300,
+    amountPaid: 2300,
+    dueDate: '2026-01-01',
+    paidDate: '2025-12-30',
+    status: 'paid',
+    method: 'ACH',
+    daysLate: 0,
+  },
+  {
+    id: 'pay-m4',
+    tenantId: 't1',
+    propertyId: 'p1',
+    period: 'December 2025',
+    amountDue: 2300,
+    amountPaid: 2300,
+    dueDate: '2025-12-01',
+    paidDate: '2025-11-29',
+    status: 'paid',
+    method: 'ACH',
+    daysLate: 0,
+  },
+  // Jordan — late / missed pattern
+  {
+    id: 'pay-j1',
+    tenantId: 't2',
+    propertyId: 'p1',
+    period: 'March 2026',
+    amountDue: 2100,
+    amountPaid: 0,
+    dueDate: '2026-03-01',
+    status: 'late',
+    daysLate: 2,
+    note: 'No payment received after grace period',
+  },
+  {
+    id: 'pay-j2',
     tenantId: 't2',
     propertyId: 'p1',
     period: 'February 2026',
     amountDue: 2100,
     amountPaid: 2100,
     dueDate: '2026-02-01',
-    paidDate: '2026-02-03',
-    status: 'paid',
+    paidDate: '2026-02-09',
+    status: 'late',
     method: 'Check',
+    daysLate: 8,
+    note: 'Paid 8 days late',
+  },
+  {
+    id: 'pay-j3',
+    tenantId: 't2',
+    propertyId: 'p1',
+    period: 'January 2026',
+    amountDue: 2100,
+    amountPaid: 0,
+    dueDate: '2026-01-01',
+    status: 'missed',
+    daysLate: 31,
+    note: 'Missed — recovered with February catch-up plan',
+  },
+  {
+    id: 'pay-j4',
+    tenantId: 't2',
+    propertyId: 'p1',
+    period: 'December 2025',
+    amountDue: 2100,
+    amountPaid: 2100,
+    dueDate: '2025-12-01',
+    paidDate: '2025-12-06',
+    status: 'late',
+    method: 'Card',
+    daysLate: 5,
+  },
+  {
+    id: 'pay-j5',
+    tenantId: 't2',
+    propertyId: 'p1',
+    period: 'November 2025',
+    amountDue: 2100,
+    amountPaid: 2100,
+    dueDate: '2025-11-01',
+    paidDate: '2025-11-12',
+    status: 'late',
+    method: 'Check',
+    daysLate: 11,
+  },
+  // Sam — solid
+  {
+    id: 'pay-s1',
+    tenantId: 't3',
+    propertyId: 'p2',
+    period: 'March 2026',
+    amountDue: 2600,
+    amountPaid: 2600,
+    dueDate: '2026-03-01',
+    paidDate: '2026-03-01',
+    status: 'paid',
+    method: 'Card',
+    daysLate: 0,
+  },
+  {
+    id: 'pay-s2',
+    tenantId: 't3',
+    propertyId: 'p2',
+    period: 'February 2026',
+    amountDue: 2600,
+    amountPaid: 2600,
+    dueDate: '2026-02-01',
+    paidDate: '2026-02-01',
+    status: 'paid',
+    method: 'Card',
+    daysLate: 0,
+  },
+  // Alex — partial
+  {
+    id: 'pay-a1',
+    tenantId: 't4',
+    propertyId: 'p3',
+    period: 'March 2026',
+    amountDue: 2750,
+    amountPaid: 1375,
+    dueDate: '2026-03-01',
+    paidDate: '2026-03-01',
+    status: 'partial',
+    method: 'ACH',
+    daysLate: 0,
+    note: 'Half paid — remainder promised by the 10th',
+  },
+  {
+    id: 'pay-a2',
+    tenantId: 't4',
+    propertyId: 'p3',
+    period: 'February 2026',
+    amountDue: 2750,
+    amountPaid: 2750,
+    dueDate: '2026-02-01',
+    paidDate: '2026-02-02',
+    status: 'paid',
+    method: 'ACH',
+    daysLate: 1,
   },
 ]
 
@@ -250,6 +441,7 @@ export const INITIAL_REQUESTS: MaintenanceRequest[] = [
     createdAt: '2026-02-24T14:20:00Z',
     updatedAt: '2026-02-26T09:10:00Z',
     unit: '2B',
+    preferredWindow: 'Weekdays after 4pm',
   },
   {
     id: 'r2',
@@ -263,6 +455,7 @@ export const INITIAL_REQUESTS: MaintenanceRequest[] = [
     createdAt: '2026-02-22T18:05:00Z',
     updatedAt: '2026-02-27T11:00:00Z',
     unit: '1A',
+    preferredWindow: 'Anytime Tuesday',
   },
   {
     id: 'r3',
@@ -276,6 +469,7 @@ export const INITIAL_REQUESTS: MaintenanceRequest[] = [
     createdAt: '2026-03-01T08:40:00Z',
     updatedAt: '2026-03-01T08:40:00Z',
     unit: 'Unit A',
+    preferredWindow: 'ASAP',
   },
   {
     id: 'r4',
@@ -398,6 +592,155 @@ export const INITIAL_BALANCES: MarketBalance[] = [
   },
 ]
 
+export const INITIAL_UPGRADES: PropertyUpgrade[] = [
+  {
+    id: 'u1',
+    propertyId: 'p1',
+    unit: '2B',
+    title: 'Quartz counters + faucet upgrade',
+    completedAt: '2025-11-12',
+    cost: 4200,
+    rentUpliftMonthly: 85,
+    depositSuggestion: 0,
+    notes: 'Completed during turnover; market comps support +$75–$95.',
+  },
+  {
+    id: 'u2',
+    propertyId: 'p1',
+    unit: '1A',
+    title: 'In-unit washer/dryer install',
+    completedAt: '2025-09-03',
+    cost: 2100,
+    rentUpliftMonthly: 110,
+    depositSuggestion: 100,
+    notes: 'High amenity lift for 1-beds on Maple Grove.',
+  },
+  {
+    id: 'u3',
+    propertyId: 'p1',
+    title: 'Lobby access + package lockers',
+    completedAt: '2026-01-20',
+    cost: 8600,
+    rentUpliftMonthly: 25,
+    depositSuggestion: 0,
+    notes: 'Building-wide amenity; allocate across units at renewal.',
+  },
+  {
+    id: 'u4',
+    propertyId: 'p3',
+    unit: 'Main',
+    title: 'Heat pump replacement',
+    completedAt: '2025-08-18',
+    cost: 7800,
+    rentUpliftMonthly: 120,
+    depositSuggestion: 0,
+    notes: 'Efficiency upgrade; supports rent closer to market hint.',
+  },
+  {
+    id: 'u5',
+    propertyId: 'p2',
+    unit: 'Unit A',
+    title: 'Bathroom refresh',
+    completedAt: '2025-10-02',
+    cost: 3100,
+    rentUpliftMonthly: 60,
+    depositSuggestion: 50,
+    notes: 'Tile + vanity. Modest lift at next lease.',
+  },
+]
+
+export const INITIAL_ANNOUNCEMENTS: Announcement[] = [
+  {
+    id: 'an1',
+    propertyId: 'p1',
+    title: 'Package lockers are live',
+    body: 'Use your unit code at the lobby wall. Oversized items still go to the office until Friday 5pm.',
+    postedAt: '2026-02-18T16:00:00Z',
+    audience: 'tenants',
+  },
+  {
+    id: 'an2',
+    propertyId: 'p1',
+    title: 'Quiet hours reminder',
+    body: 'Courtesy hours are 10pm–7am. Thank you for keeping common halls clear of bikes and strollers.',
+    postedAt: '2026-02-01T12:00:00Z',
+    audience: 'tenants',
+  },
+  {
+    id: 'an3',
+    propertyId: 'p1',
+    title: 'Spring HVAC filter check',
+    body: 'Maintenance will offer free filter swaps March 12–14. Leave a note on your door if you want one.',
+    postedAt: '2026-03-01T09:00:00Z',
+    audience: 'tenants',
+  },
+]
+
+export const INITIAL_AMENITIES: Amenity[] = [
+  {
+    id: 'am1',
+    propertyId: 'p1',
+    name: 'Rooftop lounge',
+    description: 'Reserved seating and grill. Max 8 guests.',
+    slots: ['Fri 5–7pm', 'Sat 11am–1pm', 'Sat 3–5pm', 'Sun 12–2pm'],
+  },
+  {
+    id: 'am2',
+    propertyId: 'p1',
+    name: 'Guest parking',
+    description: 'Spot G-4 overnight pass.',
+    slots: ['Tonight', 'Tomorrow night', 'Weekend pass'],
+  },
+  {
+    id: 'am3',
+    propertyId: 'p1',
+    name: 'Bike room deep-clean bay',
+    description: 'Bring your own supplies; 45-minute window.',
+    slots: ['Wed 6pm', 'Thu 6pm', 'Sat 9am'],
+  },
+]
+
+export const INITIAL_BOOKINGS: AmenityBooking[] = [
+  {
+    id: 'bk1',
+    amenityId: 'am1',
+    tenantId: 't1',
+    slot: 'Sat 3–5pm',
+    createdAt: '2026-02-20T11:00:00Z',
+  },
+]
+
+export const INITIAL_DOCS: ResidentDoc[] = [
+  {
+    id: 'd1',
+    tenantId: 't1',
+    title: 'Lease agreement — Unit 2B',
+    kind: 'lease',
+    updatedAt: '2024-04-01',
+  },
+  {
+    id: 'd2',
+    tenantId: 't1',
+    title: 'February rent receipt',
+    kind: 'receipt',
+    updatedAt: '2026-01-30',
+  },
+  {
+    id: 'd3',
+    tenantId: 't1',
+    title: 'Resident handbook',
+    kind: 'guide',
+    updatedAt: '2025-09-01',
+  },
+  {
+    id: 'd4',
+    tenantId: 't1',
+    title: 'Package locker how-to',
+    kind: 'notice',
+    updatedAt: '2026-02-18',
+  },
+]
+
 export function currency(n: number) {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
@@ -407,7 +750,6 @@ export function currency(n: number) {
 }
 
 export function formatDate(iso: string) {
-  // Date-only values (YYYY-MM-DD) are calendar dates — parse as local noon to avoid UTC shift.
   const d = /^\d{4}-\d{2}-\d{2}$/.test(iso)
     ? new Date(`${iso}T12:00:00`)
     : new Date(iso)

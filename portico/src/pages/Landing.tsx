@@ -17,8 +17,8 @@ export function Landing({ onEnter }: { onEnter: (role: Role) => void }) {
         <div className="hero-copy">
           <div className="brand-hero">Portico</div>
           <p className="lede">
-            One calm command center for rent, repairs, insurance, taxes, and every balance that keeps
-            a property whole.
+            Property stewardship with alert flows, payment-pattern memory, upgrade-aware rent
+            guidance, and a resident portal people actually use.
           </p>
           <div className="cta-row">
             <button type="button" className="btn" onClick={() => onEnter('landlord')}>
