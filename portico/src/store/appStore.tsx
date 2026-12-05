@@ -17,6 +17,7 @@ import {
   INITIAL_PAYMENTS,
   INITIAL_REQUESTS,
   INITIAL_UPGRADES,
+  TENANTS,
   type AlertStatus,
   type AmenityBooking,
   type ChatMessage,
@@ -27,8 +28,10 @@ import {
   type RequestPriority,
   type RequestStatus,
   type Role,
+  type Tenant,
 } from '../data/seed'
 import { buildAlerts, buildRentInsights, buildTenantPatterns } from '../lib/insights'
+import { buildStressBundle } from '../lib/stressData'
 
 const STORAGE_KEY = 'portico-v2'
 
@@ -45,6 +48,8 @@ interface Persisted {
 interface AppStore {
   role: Role | null
   setRole: (role: Role | null) => void
+  tenants: Tenant[]
+  findTenant: (id: string) => Tenant | undefined
   payments: RentPayment[]
   markRentPaid: (id: string) => void
   requests: MaintenanceRequest[]
@@ -71,6 +76,9 @@ interface AppStore {
   setAlertStatus: (id: string, status: AlertStatus) => void
   tenantAutopay: boolean
   setTenantAutopay: (on: boolean) => void
+  stressMode: boolean
+  stressMeta: ReturnType<typeof buildStressBundle>['meta'] | null
+  loadStressDataset: () => void
   resetDemo: () => void
   tenantId: string
   patterns: ReturnType<typeof buildTenantPatterns>
@@ -121,6 +129,9 @@ function botReply(text: string): string {
   if (q.includes('deposit')) {
     return 'Security deposits are set in your lease. Landlords may review deposit levels when payment patterns or unit upgrades change — ask before renewal.'
   }
+  if (q.includes('stress') || q.includes('load')) {
+    return 'Landlords can load a stress dataset from Overview to simulate a large portfolio. Use Reset sample data to restore the demo.'
+  }
   if (q.includes('hello') || q.includes('hi') || q.includes('hey')) {
     return 'Welcome. I can help with rent timing, amenities, documents, and service requests.'
   }
@@ -130,6 +141,7 @@ function botReply(text: string): string {
 export function AppProvider({ children }: { children: ReactNode }) {
   const saved = load()
   const [role, setRole] = useState<Role | null>(null)
+  const [tenants, setTenants] = useState<Tenant[]>(TENANTS)
   const [payments, setPayments] = useState<RentPayment[]>(
     saved?.payments ?? INITIAL_PAYMENTS,
   )
@@ -147,8 +159,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     saved?.alertStatuses ?? {},
   )
   const [tenantAutopay, setTenantAutopay] = useState(saved?.tenantAutopay ?? true)
+  const [stressMode, setStressMode] = useState(false)
+  const [stressMeta, setStressMeta] = useState<ReturnType<
+    typeof buildStressBundle
+  >['meta'] | null>(null)
 
   useEffect(() => {
+    if (stressMode) return
     const payload: Persisted = {
       payments,
       requests,
@@ -158,13 +175,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
       alertStatuses,
       tenantAutopay,
     }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
-  }, [payments, requests, balances, chat, bookings, alertStatuses, tenantAutopay])
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
+    } catch {
+      // Ignore quota errors during heavy sessions.
+    }
+  }, [payments, requests, balances, chat, bookings, alertStatuses, tenantAutopay, stressMode])
 
-  const patterns = useMemo(() => buildTenantPatterns(payments), [payments])
+  const patterns = useMemo(
+    () => buildTenantPatterns(payments, tenants),
+    [payments, tenants],
+  )
   const rentInsights = useMemo(
-    () => buildRentInsights(payments, INITIAL_UPGRADES),
-    [payments],
+    () => buildRentInsights(payments, INITIAL_UPGRADES, tenants),
+    [payments, tenants],
   )
   const alerts = useMemo(
     () =>
@@ -173,14 +197,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
         requests,
         balances,
         overrides: alertStatuses,
+        tenants,
       }),
-    [payments, requests, balances, alertStatuses],
+    [payments, requests, balances, alertStatuses, tenants],
   )
 
   const value = useMemo<AppStore>(
     () => ({
       role,
       setRole,
+      tenants,
+      findTenant: (id) => tenants.find((t) => t.id === id),
       payments,
       markRentPaid: (id) => {
         setPayments((prev) =>
@@ -267,7 +294,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       tenantAutopay,
       setTenantAutopay,
+      stressMode,
+      stressMeta,
+      loadStressDataset: () => {
+        const bundle = buildStressBundle({
+          tenantCount: 80,
+          months: 24,
+          requestCount: 320,
+        })
+        // Keep the demo resident available so the tenant portal still works under stress.
+        const tenantsWithDemo = [
+          ...TENANTS,
+          ...bundle.tenants.filter((t) => !TENANTS.some((d) => d.id === t.id)),
+        ]
+        setTenants(tenantsWithDemo)
+        setPayments([...INITIAL_PAYMENTS, ...bundle.payments])
+        setRequests([...INITIAL_REQUESTS, ...bundle.requests])
+        setAlertStatuses({})
+        setStressMode(true)
+        setStressMeta({
+          ...bundle.meta,
+          tenantCount: tenantsWithDemo.length,
+          paymentCount: INITIAL_PAYMENTS.length + bundle.payments.length,
+          requestCount: INITIAL_REQUESTS.length + bundle.requests.length,
+        })
+      },
       resetDemo: () => {
+        setTenants(TENANTS)
         setPayments(INITIAL_PAYMENTS)
         setRequests(INITIAL_REQUESTS)
         setBalances(INITIAL_BALANCES)
@@ -275,6 +328,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setBookings(INITIAL_BOOKINGS)
         setAlertStatuses({})
         setTenantAutopay(true)
+        setStressMode(false)
+        setStressMeta(null)
         localStorage.removeItem(STORAGE_KEY)
       },
       tenantId: DEMO_TENANT_ID,
@@ -284,6 +339,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }),
     [
       role,
+      tenants,
       payments,
       requests,
       balances,
@@ -291,6 +347,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       bookings,
       alertStatuses,
       tenantAutopay,
+      stressMode,
+      stressMeta,
       patterns,
       rentInsights,
       alerts,

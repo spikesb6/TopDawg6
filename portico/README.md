@@ -30,6 +30,15 @@ npm run dev
 
 Sample data persists in `localStorage` (`portico-v2`). Use **Reset sample data** to restore defaults.
 
+## Stress testing
+
+From the landlord Overview, click **Load stress dataset** to inject ~80 synthetic tenants, 24 months of rent history, and hundreds of maintenance tickets (in-memory; not persisted).
+
+```bash
+npm run stress      # insights engine budgets (up to 500 tenants / 18k payments)
+npm run stress:ui   # Playwright UI thrash against the Vite dev server
+```
+
 ## Stack
 
 Vite · React · TypeScript

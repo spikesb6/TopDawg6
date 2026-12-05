@@ -74,10 +74,20 @@ function riskFromScore(
   return 'low'
 }
 
-export function buildTenantPatterns(payments: RentPayment[]): TenantPattern[] {
-  return TENANTS.map((tenant) => {
-    const timeline = payments
-      .filter((p) => p.tenantId === tenant.id)
+export function buildTenantPatterns(
+  payments: RentPayment[],
+  tenants: Tenant[] = TENANTS,
+): TenantPattern[] {
+  const byTenant = new Map<string, RentPayment[]>()
+  for (const payment of payments) {
+    const list = byTenant.get(payment.tenantId)
+    if (list) list.push(payment)
+    else byTenant.set(payment.tenantId, [payment])
+  }
+
+  return tenants.map((tenant) => {
+    const timeline = (byTenant.get(tenant.id) ?? [])
+      .slice()
       .sort((a, b) => b.dueDate.localeCompare(a.dueDate))
     const openLate = timeline.filter(
       (p) =>
@@ -152,8 +162,9 @@ export function buildTenantPatterns(payments: RentPayment[]): TenantPattern[] {
 export function buildRentInsights(
   payments: RentPayment[],
   upgrades: PropertyUpgrade[],
+  tenants: Tenant[] = TENANTS,
 ): RentInsight[] {
-  const patterns = buildTenantPatterns(payments)
+  const patterns = buildTenantPatterns(payments, tenants)
   return patterns.map((pattern) => {
     const tenant = pattern.tenant
     const property = propertyById(tenant.propertyId)
@@ -247,9 +258,17 @@ export function buildAlerts(input: {
   requests: MaintenanceRequest[]
   balances: MarketBalance[]
   overrides?: Record<string, AlertStatus>
+  tenants?: Tenant[]
 }): AlertItem[] {
-  const { payments, requests, balances, overrides = {} } = input
-  const patterns = buildTenantPatterns(payments)
+  const {
+    payments,
+    requests,
+    balances,
+    overrides = {},
+    tenants = TENANTS,
+  } = input
+  const tenantIndex = new Map(tenants.map((t) => [t.id, t]))
+  const patterns = buildTenantPatterns(payments, tenants)
   const now = '2026-03-03T12:00:00Z'
   const alerts: AlertItem[] = []
 
@@ -257,7 +276,7 @@ export function buildAlerts(input: {
     const outstanding = p.amountDue - p.amountPaid
     // Only alert on currently open delinquencies — settled late history stays in Patterns.
     if ((p.status === 'late' || p.status === 'missed') && outstanding > 0) {
-      const tenant = TENANTS.find((t) => t.id === p.tenantId)
+      const tenant = tenantIndex.get(p.tenantId)
       alerts.push({
         id: `alert-rent-${p.id}`,
         severity: p.status === 'missed' ? 'critical' : 'high',
@@ -275,7 +294,7 @@ export function buildAlerts(input: {
       })
     }
     if (p.status === 'partial' && outstanding > 0) {
-      const tenant = TENANTS.find((t) => t.id === p.tenantId)
+      const tenant = tenantIndex.get(p.tenantId)
       alerts.push({
         id: `alert-partial-${p.id}`,
         severity: 'medium',

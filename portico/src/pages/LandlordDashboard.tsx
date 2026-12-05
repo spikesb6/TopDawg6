@@ -1,16 +1,18 @@
 import { useMemo, useState } from 'react'
 import { BrandMark } from '../components/BrandMark'
+import { Pager } from '../components/Pager'
 import {
   PROPERTIES,
   currency,
   formatDate,
   plural,
   propertyById,
-  tenantById,
   unitLabel,
   type AlertStatus,
 } from '../data/seed'
 import { useApp } from '../store/appStore'
+
+const PAGE = 25
 
 type Tab =
   | 'overview'
@@ -37,9 +39,18 @@ export function LandlordDashboard({ onExit }: { onExit: () => void }) {
     setAlertStatus,
     patterns,
     rentInsights,
+    findTenant,
+    stressMode,
+    stressMeta,
+    loadStressDataset,
     resetDemo,
   } = useApp()
   const [tab, setTab] = useState<Tab>('overview')
+  const [rentPage, setRentPage] = useState(0)
+  const [alertPage, setAlertPage] = useState(0)
+  const [patternPage, setPatternPage] = useState(0)
+  const [insightPage, setInsightPage] = useState(0)
+  const [maintPage, setMaintPage] = useState(0)
 
   const openAlerts = alerts.filter((a) => a.status !== 'resolved')
   const resolvedAlerts = alerts.filter((a) => a.status === 'resolved')
@@ -121,10 +132,48 @@ export function LandlordDashboard({ onExit }: { onExit: () => void }) {
                   flow.
                 </p>
               </div>
-              <button type="button" className="btn" onClick={() => setTab('alerts')}>
-                Review {openAlerts.length} alerts
-              </button>
+              <div className="actions">
+                {!stressMode ? (
+                  <button
+                    type="button"
+                    className="btn secondary"
+                    onClick={() => {
+                      loadStressDataset()
+                      setRentPage(0)
+                      setAlertPage(0)
+                      setPatternPage(0)
+                      setInsightPage(0)
+                      setMaintPage(0)
+                    }}
+                  >
+                    Load stress dataset
+                  </button>
+                ) : (
+                  <button type="button" className="btn secondary" onClick={resetDemo}>
+                    Exit stress mode
+                  </button>
+                )}
+                <button type="button" className="btn" onClick={() => setTab('alerts')}>
+                  Review {openAlerts.length} alerts
+                </button>
+              </div>
             </header>
+
+            {stressMode && stressMeta && (
+              <section className="panel">
+                <div className="panel-head">
+                  <h2>Stress dataset active</h2>
+                  <span>in-memory · not persisted</span>
+                </div>
+                <div className="request-meta">
+                  <span>{stressMeta.tenantCount} tenants</span>
+                  <span>{stressMeta.paymentCount} payments</span>
+                  <span>{stressMeta.requestCount} maintenance tickets</span>
+                  <span>{stressMeta.openDelinquencies} open delinquencies</span>
+                  <span>{openAlerts.length} open alerts</span>
+                </div>
+              </section>
+            )}
 
             <section className="metrics">
               <div className="metric">
@@ -232,7 +281,7 @@ export function LandlordDashboard({ onExit }: { onExit: () => void }) {
                 {openAlerts.length === 0 ? (
                   <div className="empty">All clear — no open alerts.</div>
                 ) : (
-                  openAlerts.map((a) => (
+                  openAlerts.slice(alertPage * PAGE, alertPage * PAGE + PAGE).map((a) => (
                     <article key={a.id} className={`alert-card ${a.severity}`}>
                       <div className={`alert-dot ${a.severity}`} />
                       <div>
@@ -276,6 +325,12 @@ export function LandlordDashboard({ onExit }: { onExit: () => void }) {
                   ))
                 )}
               </div>
+              <Pager
+                page={alertPage}
+                pageSize={PAGE}
+                total={openAlerts.length}
+                onChange={setAlertPage}
+              />
             </section>
 
             {resolvedAlerts.length > 0 && (
@@ -328,8 +383,8 @@ export function LandlordDashboard({ onExit }: { onExit: () => void }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {payments.map((p) => {
-                      const tenant = tenantById(p.tenantId)
+                    {payments.slice(rentPage * PAGE, rentPage * PAGE + PAGE).map((p) => {
+                      const tenant = findTenant(p.tenantId)
                       return (
                         <tr key={p.id}>
                           <td>
@@ -375,6 +430,12 @@ export function LandlordDashboard({ onExit }: { onExit: () => void }) {
                   </tbody>
                 </table>
               </div>
+              <Pager
+                page={rentPage}
+                pageSize={PAGE}
+                total={payments.length}
+                onChange={setRentPage}
+              />
             </section>
           </>
         )}
@@ -392,7 +453,7 @@ export function LandlordDashboard({ onExit }: { onExit: () => void }) {
               </div>
             </header>
             <section className="pattern-grid">
-              {patterns.map((pattern) => (
+              {patterns.slice(patternPage * PAGE, patternPage * PAGE + PAGE).map((pattern) => (
                 <article key={pattern.tenantId} className="pattern-card panel" style={{ margin: 0 }}>
                   <div className="pattern-top">
                     <div>
@@ -416,7 +477,7 @@ export function LandlordDashboard({ onExit }: { onExit: () => void }) {
                     <span>Avg late {pattern.avgDaysLate}d</span>
                   </div>
                   <div className="timeline">
-                    {pattern.timeline.map((p) => (
+                    {pattern.timeline.slice(0, 12).map((p) => (
                       <span key={p.id} className={`chip ${p.status}`}>
                         {p.period.split(' ')[0]} · {p.status}
                         {p.daysLate ? ` +${p.daysLate}d` : ''}
@@ -426,6 +487,12 @@ export function LandlordDashboard({ onExit }: { onExit: () => void }) {
                 </article>
               ))}
             </section>
+            <Pager
+              page={patternPage}
+              pageSize={PAGE}
+              total={patterns.length}
+              onChange={setPatternPage}
+            />
           </>
         )}
 
@@ -442,7 +509,7 @@ export function LandlordDashboard({ onExit }: { onExit: () => void }) {
               </div>
             </header>
             <section className="three-col">
-              {rentInsights.map((insight) => (
+              {rentInsights.slice(insightPage * PAGE, insightPage * PAGE + PAGE).map((insight) => (
                 <article key={insight.tenantId} className="insight-card">
                   <div className="request-meta">
                     <span className={`badge ${insight.posture}`}>
@@ -488,6 +555,12 @@ export function LandlordDashboard({ onExit }: { onExit: () => void }) {
                 </article>
               ))}
             </section>
+            <Pager
+              page={insightPage}
+              pageSize={PAGE}
+              total={rentInsights.length}
+              onChange={setInsightPage}
+            />
           </>
         )}
 
@@ -502,8 +575,8 @@ export function LandlordDashboard({ onExit }: { onExit: () => void }) {
             </header>
             <section className="panel">
               <div className="list-stack">
-                {requests.map((r) => {
-                  const tenant = tenantById(r.tenantId)
+                {requests.slice(maintPage * PAGE, maintPage * PAGE + PAGE).map((r) => {
+                  const tenant = findTenant(r.tenantId)
                   const property = propertyById(r.propertyId)
                   return (
                     <article key={r.id} className="request-item">
@@ -555,6 +628,12 @@ export function LandlordDashboard({ onExit }: { onExit: () => void }) {
                   )
                 })}
               </div>
+              <Pager
+                page={maintPage}
+                pageSize={PAGE}
+                total={requests.length}
+                onChange={setMaintPage}
+              />
             </section>
           </>
         )}
