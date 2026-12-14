@@ -1,7 +1,17 @@
-# Mani Match
+# TopDawg6
 
-A luxury, single-page nail atelier. A six-question consultation (name, undertone, hands, style, service, brands) sets up a personal **Monthly Edition**: one signature shade unveiled on the first of each month, plus a quiet and a statement alternative, each with the salon code (or exact shade name), shape, length and Gel-X tip. Clients mark what they wore and how it wore; their **Collection** builds a year in colour and future editions learn from it. A full **Library** (556 shades, 22 brands) and a salon **Guide** sit alongside.
+## Portico
 
-Everything is saved on the client's own device (localStorage); there is no backend.
+Landlord and tenant property platform (`portico/`). Track rent, maintenance, insurance & taxes, and market balances — with a tenant portal and in-app chatbot.
 
-Open `index.html` in a browser. No build step or dependencies.
+```bash
+cd portico && npm install && npm run dev
+```
+
+## Mani Match
+
+Luxury nail atelier SPA at the repo root (`index.html`). Open in a browser; no build step.
+
+## What to Eat
+
+Expo app under `what-to-eat/`.
