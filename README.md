@@ -5,3 +5,10 @@ A luxury, single-page nail atelier. A six-question consultation (name, undertone
 Everything is saved on the client's own device (localStorage); there is no backend.
 
 Open `index.html` in a browser. No build step or dependencies.
+
+---
+
+## Also in this repo
+
+- **[Clutch](clutch-dms/)**: dealership accounting built around switching off a legacy DMS. See [clutch-dms/README.md](clutch-dms/README.md).
+- **[What to eat?](what-to-eat/)**: mobile app for the nightly dinner decision.
