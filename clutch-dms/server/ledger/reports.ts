@@ -24,7 +24,9 @@ export function balanceAsOf(db: DB, accountId: number, date: string, inclusive: 
   return r?.b ?? 0;
 }
 
-export function glInquiry(db: DB, storeId: number, number: string, from: string, to: string, control?: string) {
+export const HISTORY_ON_SCREEN = 2000;
+
+export function glInquiry(db: DB, storeId: number, number: string, from: string, to: string, control?: string, opts: { allHistory?: boolean } = {}) {
   const account = accountByNumber(db, storeId, number);
   if (!account) throw new AppError(`Account ${number} does not exist.`, 404);
   const ctl = control?.trim().toUpperCase();
@@ -38,11 +40,14 @@ export function glInquiry(db: DB, storeId: number, number: string, from: string,
     ORDER BY e.date, e.id, l.id`, ...([account.id, from, to, ...(ctl ? [ctl] : [])] as (string | number)[]));
   let running = begin;
   const withRunning = lines.map((l) => ({ ...l, balance: (running += l.amount) }));
+  const where = `store_id = ? AND account_number = ? AND date >= ? AND date <= ? ${ctl ? 'AND control = ?' : ''}`;
+  const params = [storeId, number, from, to, ...(ctl ? [ctl] : [])] as (string | number)[];
+  const historyTotal = one<{ n: number }>(db, `SELECT COUNT(*) AS n FROM legacy_history WHERE ${where}`, ...params)!.n;
+  // The screen gets the most recent lines (and says so); exports ask for all of them.
   const history = all<{ date: string; journal: string; reference: string; control: string; description: string; amount: number; legacy_account: string }>(db, `
     SELECT date, journal, reference, control, description, amount, legacy_account FROM legacy_history
-    WHERE store_id = ? AND account_number = ? AND date >= ? AND date <= ? ${ctl ? 'AND upper(control) = ?' : ''}
-    ORDER BY date, id LIMIT 5000`, ...([storeId, number, from, to, ...(ctl ? [ctl] : [])] as (string | number)[]));
-  return { account, from, to, control: ctl ?? '', beginning: begin, ending: running, lines: withRunning, history };
+    WHERE ${where} ORDER BY date DESC, id DESC LIMIT ?`, ...params, opts.allHistory ? -1 : HISTORY_ON_SCREEN).reverse();
+  return { account, from, to, control: ctl ?? '', beginning: begin, ending: running, lines: withRunning, history, historyTotal };
 }
 
 export interface ScheduleItem { control: string; balance: number; oldest: string; latest: string; days: number; lines: number; memo: string }

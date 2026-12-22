@@ -266,7 +266,7 @@ dl.facts dd { margin: 0; }
 .sched-list a.active { border-color: var(--brand-2); background: var(--brand-soft); }
 .sched-meta { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .sched-meta .money { font-weight: 600; }
-.dept-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.dept-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); gap: 16px; margin-bottom: 16px; }
 .dept-grid .card { margin: 0; }
 .dept h3 { margin-bottom: 8px; }
 .translate { display: flex; flex-direction: column; gap: 12px; margin-bottom: 24px; }
@@ -309,13 +309,20 @@ select.status-doing { color: var(--info); }
 
 /* ---------- responsive ---------- */
 @media (max-width: 1100px) {
-  .split, .split.wide-left, .split.sched, .split.even, .cols { grid-template-columns: 1fr; }
+  .split, .split.wide-left, .split.sched, .split.even, .cols { grid-template-columns: minmax(0, 1fr); }
   .entry-panel, .file-tabs { position: static; }
   .tr-cols { grid-template-columns: 1fr; }
   .tr-arrow { display: none; }
 }
+@media screen and (max-width: 1000px) {
+  .main, .page, .page > *, .split > *, .cols > *, .card { min-width: 0; }
+  .dept { overflow-x: auto; }
+  /* Wide reports scroll inside their own box instead of pushing the page sideways. */
+  table.grid { display: block; overflow-x: auto; max-width: 100%; }
+  .toolbar, .head-actions { flex-wrap: wrap; }
+}
 @media (max-width: 760px) {
-  .shell { grid-template-columns: 1fr; }
+  .shell { grid-template-columns: minmax(0, 1fr); }
   .side { position: static; height: auto; }
   .page { padding: 20px 16px 48px; }
 }

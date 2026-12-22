@@ -97,6 +97,8 @@ export function addFile(db: DB, storeId: number, switchId: number, filename: str
     if (e instanceof ParseError) throw new AppError(`${filename}: ${e.message}`);
     throw e;
   }
+  const same = one<{ filename: string }>(db, 'SELECT filename FROM switch_files WHERE switch_id = ? AND raw_text = ?', switchId, text);
+  if (same) throw new AppError(`${filename} is the same file as ${same.filename}, which is already here. It was not added again.`, 409);
   const detected = detectDataset(table.headers, filename);
   const ds = dataset && PROFILES.some((p) => p.dataset === dataset) ? dataset : detected.dataset;
   const mapping = autoMap(ds, table.headers);
@@ -137,11 +139,68 @@ export function deleteFile(db: DB, storeId: number, switchId: number, fileId: nu
 
 export interface Loaded {
   coa: CoaRec[]; tb: TbRec[]; schedule: SchedRec[]; gl: GlRec[]; vendors: VendorRec[]; customers: CustomerRec[];
+  /** Accounts written without their leading zeros in one file ("31") and matched to the full number in another ("031"). */
+  rezeroed: { from: string; to: string }[];
+  /** Rows that repeat across files of the same kind, which would double balances or history. */
+  overlaps: { dataset: 'tb' | 'schedule' | 'gl'; filename: string; earlier: string; repeated: number; records: number }[];
   files: Record<Dataset, { id: number; filename: string; errors: number; warnings: number; records: number; issues: Issue[] }[]>;
 }
 
+interface LoadedFile { dataset: Dataset; filename: string; records: unknown[] }
+const unpad = (n: string) => n.replace(/^0+(?=\d)/, '');
+
+/**
+ * Excel drops leading zeros when it opens a CSV, so "031" in the chart comes back as "31" in the trial balance.
+ * Uses the longest spelling, unless one file holds both spellings, which means they are different accounts.
+ */
+function restoreLeadingZeros(files: LoadedFile[]): { from: string; to: string }[] {
+  const spellings = new Map<string, Set<string>>();
+  const distinct = new Set<string>();
+  const withAccounts = files.filter((f) => f.dataset !== 'vendors' && f.dataset !== 'customers');
+  for (const f of withAccounts) {
+    const here = new Map<string, string>();
+    for (const { account } of f.records as { account: string }[]) {
+      const k = unpad(account);
+      if (here.has(k) && here.get(k) !== account) distinct.add(k);
+      here.set(k, account);
+      const s = spellings.get(k);
+      if (s) s.add(account); else spellings.set(k, new Set([account]));
+    }
+  }
+  const fix = new Map<string, string>();
+  for (const [k, s] of spellings) {
+    if (s.size < 2 || distinct.has(k)) continue;
+    const to = [...s].reduce((a, b) => (b.length > a.length ? b : a));
+    for (const from of s) if (from !== to) fix.set(from, to);
+  }
+  if (fix.size) for (const f of withAccounts) for (const r of f.records as { account: string }[]) r.account = fix.get(r.account) ?? r.account;
+  return [...fix].map(([from, to]) => ({ from, to }));
+}
+
+function findOverlaps(files: LoadedFile[]): Loaded['overlaps'] {
+  const out: Loaded['overlaps'] = [];
+  const keys = {
+    tb: (r: unknown) => (r as TbRec).account,
+    schedule: (r: unknown) => { const s = r as SchedRec; return [s.account, s.control, s.date, s.reference, s.amount].join('|'); },
+    gl: (r: unknown) => { const g = r as GlRec; return [g.date, g.account, g.journal, g.reference, g.control, g.description, g.amount].join('|'); },
+  };
+  for (const dataset of ['tb', 'schedule', 'gl'] as const) {
+    const mine = files.filter((f) => f.dataset === dataset);
+    if (mine.length < 2) continue;
+    const seenIn = new Map<string, string>();
+    for (const f of mine) {
+      const ks = f.records.map(keys[dataset]);
+      const hits = ks.filter((k) => seenIn.has(k));
+      if (hits.length) out.push({ dataset, filename: f.filename, earlier: seenIn.get(hits[0])!, repeated: hits.length, records: ks.length });
+      for (const k of ks) if (!seenIn.has(k)) seenIn.set(k, f.filename);
+    }
+  }
+  return out;
+}
+
 export function loadSwitch(db: DB, switchId: number): Loaded {
-  const out: Loaded = { coa: [], tb: [], schedule: [], gl: [], vendors: [], customers: [], files: { coa: [], tb: [], schedule: [], gl: [], vendors: [], customers: [] } };
+  const out: Loaded = { coa: [], tb: [], schedule: [], gl: [], vendors: [], customers: [], rezeroed: [], overlaps: [], files: { coa: [], tb: [], schedule: [], gl: [], vendors: [], customers: [] } };
+  const loadedFiles: LoadedFile[] = [];
   for (const f of all<FileRow>(db, 'SELECT * FROM switch_files WHERE switch_id = ? ORDER BY id', switchId)) {
     let issues: Issue[] = [];
     let records: unknown[] = [];
@@ -152,9 +211,13 @@ export function loadSwitch(db: DB, switchId: number): Loaded {
       if (!(e instanceof ParseError)) throw e;
       issues = [{ level: 'error', message: e.message }];
     }
-    (out[f.dataset] as unknown[]).push(...records);
+    const into = out[f.dataset] as unknown[];
+    for (const r of records) into.push(r);
+    loadedFiles.push({ dataset: f.dataset, filename: f.filename, records });
     out.files[f.dataset].push({ id: f.id, filename: f.filename, errors: issues.filter((i) => i.level === 'error').length, warnings: issues.filter((i) => i.level === 'warning').length, records: records.length, issues });
   }
+  out.rezeroed = restoreLeadingZeros(loadedFiles);
+  out.overlaps = findOverlaps(loadedFiles);
   return out;
 }
 
@@ -207,7 +270,8 @@ export function saveAccountMap(db: DB, storeId: number, switchId: number, rows: 
   assertDraft(sw);
   tx(db, () => {
     for (const r of rows) {
-      if (!r.legacy) continue;
+      if (!r || typeof r.legacy !== 'string' || !r.legacy) continue;
+      if ([r.target, r.name, r.department].some((v) => v != null && typeof v !== 'string')) throw new AppError('Account, name and department must be text.');
       const action = r.action ?? 'keep';
       if (!['keep', 'map', 'ignore'].includes(action)) throw new AppError('Unknown action.');
       const target = (action === 'keep' ? r.legacy : r.target ?? r.legacy).trim();
@@ -318,8 +382,15 @@ export function check(db: DB, storeId: number, switchId: number) {
       }
     }
   }
+  for (const o of loaded.overlaps) {
+    // One trial balance per account; schedules and history may share a few look-alike rows, but not most of a file.
+    const blocking = o.dataset === 'tb' || o.repeated * 2 >= o.records;
+    if (blocking) fileStatus = 'fail'; else if (fileStatus === 'pass') fileStatus = 'warn';
+    const what = o.dataset === 'tb' ? 'accounts' : 'rows';
+    fileProblems.push(`${o.filename} repeats ${o.repeated.toLocaleString()} of its ${o.records.toLocaleString()} ${what} from ${o.earlier}, so they would count twice.${blocking ? ' Remove the older file.' : ''}`);
+  }
   if (!loaded.files.schedule.length && fileStatus === 'pass') { fileStatus = 'warn'; fileProblems.push('No schedule file. Scheduled accounts will open with one OPENING control each instead of their open items.'); }
-  sections.push({ key: 'files', title: 'Files', status: fileStatus, summary: fileStatus === 'pass' ? 'All files read cleanly.' : fileStatus === 'warn' ? 'Files read, with notes.' : 'Some required files are missing or unreadable.', details: fileProblems });
+  sections.push({ key: 'files', title: 'Files', status: fileStatus, summary: fileStatus === 'pass' ? 'All files read cleanly.' : fileStatus === 'warn' ? 'Files read, with notes.' : 'Some files are missing, unreadable or uploaded twice.', details: fileProblems });
 
   // 2. Trial balance balances
   let debits = 0, credits = 0;
@@ -339,6 +410,7 @@ export function check(db: DB, storeId: number, switchId: number) {
   if (untyped.length) { acctStatus = 'fail'; acctProblems.push(`${untyped.length} account${untyped.length === 1 ? ' needs' : 's need'} a type: ${untyped.slice(0, 8).map((r) => r.legacy).join(', ')}${untyped.length > 8 ? '…' : ''}.`); }
   const ignoredWithBal = map.filter((r) => r.action === 'ignore' && r.tbBalance !== 0);
   if (ignoredWithBal.length) { acctStatus = 'fail'; acctProblems.push(`Accounts set to "don't bring over" still have a balance: ${ignoredWithBal.map((r) => `${r.legacy} (${formatCents(r.tbBalance)})`).join(', ')}. Map them to another account instead.`); }
+  if (loaded.rezeroed.length) { if (acctStatus === 'pass') acctStatus = 'warn'; acctProblems.push(`${loaded.rezeroed.length} account number${loaded.rezeroed.length === 1 ? '' : 's'} lost leading zeros (Excel does this) and ${loaded.rezeroed.length === 1 ? 'was' : 'were'} matched back: ${loaded.rezeroed.slice(0, 8).map((r) => `${r.from} → ${r.to}`).join(', ')}${loaded.rezeroed.length > 8 ? '…' : ''}.`); }
   const notInChart = map.filter((r) => !r.inChart && r.action !== 'ignore');
   if (notInChart.length && loaded.coa.length) { if (acctStatus === 'pass') acctStatus = 'warn'; acctProblems.push(`${notInChart.length} account${notInChart.length === 1 ? ' is' : 's are'} used in your files but missing from the chart: ${notInChart.slice(0, 8).map((r) => r.legacy).join(', ')}${notInChart.length > 8 ? '…' : ''}. They will be created.`); }
   const guessed = map.filter((r) => r.action !== 'ignore' && r.typeGuessed && r.type);
@@ -516,6 +588,11 @@ export function parallelCompare(db: DB, storeId: number, switchId: number, text:
   if (n.issues.some((i) => i.level === 'error' && !i.line)) throw new AppError(n.issues[0].message);
   const legacyMap = new Map(all<StoredMap>(db, 'SELECT * FROM account_map WHERE switch_id = ?', sw.id).map((r) => [r.legacy_number, r]));
   const legacy = new Map<string, { amount: number; from: string[] }>();
+  // The parallel trial balance may also have been through Excel; match numbers that lost leading zeros.
+  const known = new Set([...legacyMap.keys(), ...trialBalance(db, storeId, date, { includeZero: true }).rows.map((r) => r.number)]);
+  const byUnpadded = new Map<string, string | null>();
+  for (const k of known) byUnpadded.set(unpad(k), byUnpadded.has(unpad(k)) ? null : k);
+  for (const r of n.records as TbRec[]) if (!known.has(r.account)) r.account = byUnpadded.get(unpad(r.account)) ?? r.account;
   for (const r of n.records as TbRec[]) {
     const m = legacyMap.get(r.account);
     if (m?.action === 'ignore') continue;

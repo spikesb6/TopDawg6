@@ -109,7 +109,7 @@ export function api(db: DB, samplesDir: string): Router {
   r.get('/stores/:sid/reports/trial-balance', wrap((req) => trialBalance(db, store(req).id, str(req.query.asOf) || today(), { includeZero: req.query.zero === '1' })));
   r.get('/stores/:sid/reports/gl', wrap((req) => {
     const d = today();
-    return glInquiry(db, store(req).id, str(req.query.account), str(req.query.from) || `${d.slice(0, 4)}-01-01`, str(req.query.to) || d, str(req.query.control) || undefined);
+    return glInquiry(db, store(req).id, str(req.query.account), str(req.query.from) || `${d.slice(0, 4)}-01-01`, str(req.query.to) || d, str(req.query.control) || undefined, { allHistory: req.query.allHistory === '1' });
   }));
   r.get('/stores/:sid/reports/schedules', wrap((req) => scheduleList(db, store(req).id, str(req.query.asOf) || today())));
   r.get('/stores/:sid/reports/schedules/:account', wrap((req) => schedule(db, store(req).id, String(req.params.account), str(req.query.asOf) || today())));
@@ -158,7 +158,10 @@ export function api(db: DB, samplesDir: string): Router {
   r.post('/stores/:sid/switches/:wid/sample-files', wrap((req) => {
     const s = store(req);
     const wid = num(req.params.wid);
-    return readdirSync(samplesDir).filter((f) => !f.startsWith('.')).sort().map((f) => sw.addFile(db, s.id, wid, f, readFileSync(join(samplesDir, f), 'utf8')));
+    return readdirSync(samplesDir).filter((f) => !f.startsWith('.'))
+      .sort().map((f) => ({ f, text: readFileSync(join(samplesDir, f), 'utf8') }))
+      .filter(({ text }) => !one(db, 'SELECT 1 FROM switch_files WHERE switch_id = ? AND raw_text = ?', wid, text))
+      .map(({ f, text }) => sw.addFile(db, s.id, wid, f, text));
   }));
   r.get('/stores/:sid/switches/:wid/files/:fid', wrap((req) => sw.getFileView(db, store(req).id, num(req.params.wid), num(req.params.fid))));
   r.patch('/stores/:sid/switches/:wid/files/:fid', wrap((req) => sw.updateFile(db, store(req).id, num(req.params.wid), num(req.params.fid), req.body ?? {})));

@@ -7,10 +7,11 @@ interface Gl {
   account: { number: string; name: string; type: string; scheduled: number }; from: string; to: string; control: string; beginning: number; ending: number;
   lines: { entry_id: number; date: string; journal: string; reference: string; description: string; control: string; memo: string; amount: number; balance: number; source: string }[];
   history: { date: string; journal: string; reference: string; control: string; description: string; amount: number; legacy_account: string }[];
+  historyTotal: number;
 }
 
 export function GLInquiry({ route }: { route: Route }) {
-  const { store, meta } = useApp();
+  const { store, meta, toast } = useApp();
   const q = route.query;
   const account = q.account ?? '';
   const from = q.from ?? yearStart(meta.today);
@@ -21,6 +22,13 @@ export function GLInquiry({ route }: { route: Route }) {
   const gl = useLoad(() => (account ? api<Gl>(`/stores/${store.id}/reports/gl${qs({ account, from, to, control: q.control })}`) : Promise.resolve(undefined)), [store.id, account, from, to, q.control]);
   const set = (patch: Record<string, string>) => go('gl', { ...q, ...patch });
   const d = gl.data;
+  const exportHistory = async () => {
+    try {
+      const full = await api<Gl>(`/stores/${store.id}/reports/gl${qs({ account, from, to, control: q.control, allHistory: 1 })}`);
+      downloadCsv(`history-${full.account.number}.csv`, ['Date', 'Old account', 'Journal', 'Reference', 'Control', 'Description', 'Debit', 'Credit'],
+        full.history.map((h) => [h.date, h.legacy_account, h.journal, h.reference, h.control, h.description, h.amount > 0 ? dollars(h.amount) : '', h.amount < 0 ? dollars(-h.amount) : '']));
+    } catch (e) { toast(e instanceof Error ? e.message : 'The export did not finish.'); }
+  };
   const [showHistory, setShowHistory] = useState(true);
 
   return (
@@ -71,10 +79,10 @@ export function GLInquiry({ route }: { route: Route }) {
             {d.history.length > 0 && (
               <section className="history">
                 <div className="section-head">
-                  <h3>From the old system <span className="muted small">{d.history.length.toLocaleString()} lines before the switch</span></h3>
+                  <h3>From the old system <span className="muted small">{d.historyTotal.toLocaleString()} lines before the switch{d.historyTotal > d.history.length && ` · showing the latest ${d.history.length.toLocaleString()}; narrow the dates or control # to see others, or export for all`}</span></h3>
                   <div>
                     <button className="btn ghost" onClick={() => setShowHistory((x) => !x)}>{showHistory ? 'Hide' : 'Show'}</button>
-                    <ExportButton onClick={() => downloadCsv(`history-${d.account.number}.csv`, ['Date', 'Old account', 'Journal', 'Reference', 'Control', 'Description', 'Debit', 'Credit'], d.history.map((h) => [h.date, h.legacy_account, h.journal, h.reference, h.control, h.description, h.amount > 0 ? dollars(h.amount) : '', h.amount < 0 ? dollars(-h.amount) : '']))} />
+                    <ExportButton onClick={exportHistory} />
                   </div>
                 </div>
                 {showHistory && (

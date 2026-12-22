@@ -12,12 +12,22 @@ interface Line { account: string; control: string; memo: string; debit: string; 
 const blank = (): Line => ({ account: '', control: '', memo: '', debit: '', credit: '' });
 const COLS = ['account', 'control', 'memo', 'debit', 'credit'] as const;
 
+/** An unposted entry kept in the browser. Anything damaged or from an older version is ignored, never shown half-read. */
+function readDraft(key: string): { journal: string; date: string; reference: string; description: string; lines: Line[] } | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(key) || 'null');
+    const text = (v: unknown) => typeof v === 'string';
+    if (!d || ![d.journal, d.date, d.reference, d.description].every(text) || !Array.isArray(d.lines) || d.lines.length < 2) return null;
+    return d.lines.every((l: Line | null) => l && COLS.every((c) => text(l[c]))) ? d : null;
+  } catch { return null; }
+}
+
 export function JournalEntry() {
   const { store, meta, toast } = useApp();
   const accounts = useLoad(() => api<Account[]>(`/stores/${store.id}/accounts`), [store.id]);
   const journals = useLoad(() => api<Journal[]>(`/stores/${store.id}/journals`), [store.id]);
   const draftKey = `clutch.je.${store.id}`;
-  const saved = useMemo(() => { try { return JSON.parse(localStorage.getItem(draftKey) || 'null'); } catch { return null; } }, [draftKey]);
+  const saved = useMemo(() => readDraft(draftKey), [draftKey]);
   const [journal, setJournal] = useState<string>(saved?.journal ?? 'GJ');
   const [date, setDate] = useState<string>(saved?.date ?? meta.today);
   const [reference, setReference] = useState<string>(saved?.reference ?? '');
@@ -25,6 +35,7 @@ export function JournalEntry() {
   const [lines, setLines] = useState<Line[]>(saved?.lines ?? [blank(), blank()]);
   const [err, setErr] = useState<{ message: string; details?: unknown } | null>(null);
   const [posting, setPosting] = useState(false);
+  const busy = useRef(false);
   const [last, setLast] = useState<{ id: number; total: number } | null>(null);
   const grid = useRef<HTMLTableSectionElement>(null);
 
@@ -64,6 +75,10 @@ export function JournalEntry() {
   };
 
   const post = async () => {
+    // State updates arrive too late to stop a second Ctrl+Enter, so a ref guards against posting twice.
+    if (busy.current) return;
+    if (!canPost) { setErr({ message: diff ? 'Not posted: the entry is out of balance.' : 'Not posted: finish at least two lines first.' }); return; }
+    busy.current = true;
     setErr(null);
     const body = {
       journal, date, reference, description,
@@ -77,6 +92,7 @@ export function JournalEntry() {
       flushSync(() => { setLines([blank(), blank()]); setReference(''); setDescription(''); });
       focusCell(0, 0);
     } catch (e) { setErr(errMsg(e)); }
+    busy.current = false;
     setPosting(false);
   };
 

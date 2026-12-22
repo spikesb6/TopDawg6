@@ -1,6 +1,6 @@
 /** Double-entry ledger: accounts, journals, posting rules, periods. Amounts are integer cents, debit positive. */
 import { all, audit, one, run, tx, type DB } from '../db.ts';
-import { periodOf, parseDate } from '../../shared/money.ts';
+import { MAX_CENTS, periodOf, parseDate } from '../../shared/money.ts';
 import type { AccountType } from '../migrate/normalize.ts';
 
 export class AppError extends Error {
@@ -33,13 +33,18 @@ export function accountByNumber(db: DB, storeId: number, number: string): Accoun
 export interface AccountInput { number: string; name: string; type: AccountType; department?: string; scheduled?: boolean; active?: boolean }
 
 function checkAccountInput(a: Partial<AccountInput>) {
-  if (a.number !== undefined && !/^[A-Za-z0-9.\-]{1,20}$/.test(a.number)) throw new AppError('Account numbers use letters, digits, dots and dashes (up to 20).');
-  if (a.name !== undefined && !a.name.trim()) throw new AppError('Give the account a name.');
-  if (a.type !== undefined && !(a.type in NORMAL_DEBIT)) throw new AppError('Pick an account type.');
+  if (!a || typeof a !== 'object') throw new AppError('Send the account details.');
+  if (a.number !== undefined && (typeof a.number !== 'string' || !/^[A-Za-z0-9.\-]{1,20}$/.test(a.number))) throw new AppError('Account numbers use letters, digits, dots and dashes (up to 20).');
+  if (a.name !== undefined && (typeof a.name !== 'string' || !a.name.trim())) throw new AppError('Give the account a name.');
+  if (a.type !== undefined && !Object.hasOwn(NORMAL_DEBIT, String(a.type))) throw new AppError('Pick an account type.');
+  if (a.department !== undefined && typeof a.department !== 'string') throw new AppError('Pick a department.');
 }
 
 export function createAccount(db: DB, storeId: number, a: AccountInput, actor: string, switchId: number | null = null): Account {
   checkAccountInput(a);
+  if (a.number === undefined) throw new AppError('Give the account a number.');
+  if (a.name === undefined) throw new AppError('Give the account a name.');
+  if (a.type === undefined) throw new AppError('Pick an account type.');
   if (accountByNumber(db, storeId, a.number)) throw new AppError(`Account ${a.number} already exists.`, 409);
   run(db, 'INSERT INTO accounts (store_id, number, name, type, department, scheduled, active, created_by_switch) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     storeId, a.number, a.name.trim(), a.type, a.department ?? '', a.scheduled ? 1 : 0, a.active === false ? 0 : 1, switchId);
@@ -99,7 +104,7 @@ export function listPeriods(db: DB, storeId: number) {
 }
 
 export function setPeriod(db: DB, storeId: number, period: string, status: 'open' | 'closed', actor: string, switchId: number | null = null) {
-  if (!/^\d{4}-\d{2}$/.test(period)) throw new AppError('Periods look like 2026-11.');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new AppError('Periods look like 2026-11.');
   run(db, `INSERT INTO periods (store_id, period, status, closed_at, closed_by, closed_by_switch) VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT (store_id, period) DO UPDATE SET status = excluded.status, closed_at = excluded.closed_at, closed_by = excluded.closed_by, closed_by_switch = excluded.closed_by_switch`,
     storeId, period, status, status === 'closed' ? new Date().toISOString() : null, status === 'closed' ? actor : null, switchId);
@@ -118,16 +123,26 @@ export interface PostOptions { source?: string; switchId?: number | null; allowC
 export function validateEntry(db: DB, storeId: number, e: EntryInput, opts: PostOptions = {}): { errors: string[]; accounts: Map<string, Account>; journal?: Journal } {
   const errors: string[] = [];
   const accounts = new Map<string, Account>();
+  // Requests arrive as untyped JSON, so check the shape before the accounting rules.
+  if (!e || typeof e !== 'object') return { errors: ['Send an entry with a journal, a date and lines.'], accounts };
+  const isText = (v: unknown) => v == null || typeof v === 'string';
+  if (![e.journal, e.date, e.reference, e.description].every(isText)) errors.push('Journal, date, reference and description must be text.');
+  if (!Array.isArray(e.lines)) errors.push('An entry needs at least two lines.');
+  else e.lines.forEach((l, i) => {
+    if (!l || typeof l !== 'object' || ![l.account, l.control, l.memo, l.itemDate].every(isText)) errors.push(`Line ${i + 1}: account, control and memo must be text.`);
+  });
+  if (errors.length) return { errors, accounts };
   const journal = one<Journal>(db, 'SELECT id, code, name FROM journals WHERE store_id = ? AND code = ?', storeId, e.journal ?? '');
   if (!journal) errors.push(`Journal "${e.journal}" does not exist.`);
   const date = parseDate(e.date);
   if (!date || date !== e.date) errors.push('Enter the date as YYYY-MM-DD.');
   else if (!opts.allowClosed && isClosed(db, storeId, periodOf(date))) errors.push(`${periodOf(date)} is closed. Reopen the month or date the entry in an open month.`);
-  if (!Array.isArray(e.lines) || e.lines.length < 2) errors.push('An entry needs at least two lines.');
+  if (e.lines.length < 2) errors.push('An entry needs at least two lines.');
   let total = 0;
-  (e.lines ?? []).forEach((l, i) => {
+  e.lines.forEach((l, i) => {
     const n = i + 1;
     if (!Number.isInteger(l.amount) || l.amount === 0) errors.push(`Line ${n}: amount must be a non-zero amount in cents.`);
+    else if (Math.abs(l.amount) > MAX_CENTS) errors.push(`Line ${n}: amount must be under 10 billion dollars.`);
     else total += l.amount;
     const acct = accountByNumber(db, storeId, String(l.account ?? '').trim());
     if (!acct) { errors.push(`Line ${n}: account ${l.account || '(blank)'} does not exist.`); return; }

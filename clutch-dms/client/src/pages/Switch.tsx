@@ -1,3 +1,4 @@
+import { readReport } from '../readReport.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.ts';
 import { href, type Route } from '../router.ts';
@@ -149,7 +150,7 @@ function FilesStep({ d, reload }: { d: SwitchDetail; reload: () => void }) {
     for (const f of Array.from(files)) {
       setBusy(`Reading ${f.name}`);
       try {
-        const text = await f.text();
+        const text = await readReport(f);
         read.push(await api<FileInfo>(`/stores/${store.id}/switches/${d.id}/files`, { body: { filename: f.name, text } }));
       } catch (e) { errs.push(errMsg(e).message); }
     }
@@ -564,7 +565,7 @@ function ParallelStep({ d }: { d: SwitchDetail }) {
 
   const compare = async (file: File) => {
     setErr(null);
-    try { setResult(await api<Compare>(`/stores/${store.id}/switches/${d.id}/parallel`, { body: { text: await file.text(), asOf } })); }
+    try { setResult(await api<Compare>(`/stores/${store.id}/switches/${d.id}/parallel`, { body: { text: await readReport(file), asOf } })); }
     catch (e) { setErr(errMsg(e).message); }
   };
   const rows = result ? (onlyOff ? result.rows.filter((r) => r.variance) : result.rows) : [];

@@ -1,3 +1,4 @@
+import { ErrorBoundary } from './ErrorBoundary.tsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, setUserName, userName } from './api.ts';
 import { go, href, useRoute } from './router.ts';
@@ -152,7 +153,7 @@ export function App() {
               <strong>Practice store.</strong> Try anything here. Nothing touches your real books.
             </div>
           )}
-          <Page page={page} route={route} />
+          <ErrorBoundary key={`${store.id}/${page}`}><Page page={page} route={route} /></ErrorBoundary>
         </main>
       </div>
 

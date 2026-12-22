@@ -10,6 +10,9 @@ export function formatCents(cents: number, opts: { blankZero?: boolean; sign?: b
   return `-${s}`;
 }
 
+/** Largest single amount accepted ($10 billion). Keeps every total well inside exact integer range. */
+export const MAX_CENTS = 1_000_000_000_000;
+
 /** Splits a signed amount into debit / credit columns. */
 export function drCr(cents: number): { debit: number; credit: number } {
   return cents >= 0 ? { debit: cents, credit: 0 } : { debit: 0, credit: -cents };
@@ -18,7 +21,8 @@ export function drCr(cents: number): { debit: number; credit: number } {
 /**
  * Parses an amount the way legacy dealer reports print them, without floating point.
  * Accepts 1234.56, 1,234.56, -1,234.56, 1,234.56-, (1,234.56), $1,234.56, 1,234.56CR, 1,234.56 DR.
- * Returns null for blank text and undefined for text that is not an amount.
+ * Commas must be thousands separators: "12,34" is refused rather than read as 1,234.
+ * Returns null for blank text and undefined for text that is not an amount (or is over MAX_CENTS).
  */
 export function parseAmount(raw: string | undefined | null): number | null | undefined {
   if (raw == null) return null;
@@ -31,8 +35,12 @@ export function parseAmount(raw: string | undefined | null): number | null | und
   if (s.endsWith('-')) { neg = !neg; s = s.slice(0, -1).trim(); }
   if (s.startsWith('-')) { neg = !neg; s = s.slice(1).trim(); }
   if (s.startsWith('+')) s = s.slice(1).trim();
-  s = s.replace(/^\$/, '').replace(/,/g, '').trim();
+  s = s.replace(/^\$/, '').trim();
   if (s.startsWith('-')) { neg = !neg; s = s.slice(1); }
+  if (s.includes(',')) {
+    if (!/^\d{1,3}(,\d{3})+(\.\d*)?$/.test(s)) return undefined;
+    s = s.replace(/,/g, '');
+  }
   if (!/^(\d+(\.\d*)?|\.\d+)$/.test(s)) return undefined;
   const [whole, frac = ''] = s.split('.');
   if (frac.length > 2 && /[1-9]/.test(frac.slice(2))) {
@@ -40,9 +48,11 @@ export function parseAmount(raw: string | undefined | null): number | null | und
     const cents = Number(whole || '0') * 100 + Number(frac.slice(0, 2).padEnd(2, '0'));
     const up = Number(frac[2]) >= 5 ? 1 : 0;
     const v = cents + up;
+    if (v > MAX_CENTS) return undefined;
     return neg && v !== 0 ? -v : v;
   }
   const cents = Number(whole || '0') * 100 + Number(frac.slice(0, 2).padEnd(2, '0'));
+  if (cents > MAX_CENTS) return undefined;
   return neg && cents !== 0 ? -cents : cents;
 }
 

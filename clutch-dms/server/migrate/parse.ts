@@ -21,15 +21,21 @@ export class ParseError extends Error {}
 const NOISE = [
   /^\s*$/,
   /^[\s\-=_*.+]+$/, // rule lines
-  /\bPAGE\s*:?\s*\d+\b/i,
   /^\s*(\*+\s*)?(GRAND\s+)?TOTALS?\b/i,
   /^\s*\*+\s*END\s+OF\s+(REPORT|LISTING)/i,
   /^\s*(REPORT\s+)?TOTAL\s+(FOR|OF)\b/i,
   /^\s*RECORDS?\s+(PRINTED|LISTED|SELECTED)\b/i,
 ];
 
+const PAGE_NO = /\bPAGE\s*:?\s*\d+\b/i;
+
+/** "PAGE 2" marks a page header, unless the line also carries an amount or opens with an account number ("200  AD PAGE 2"). */
+function isPageHeader(line: string): boolean {
+  return PAGE_NO.test(line) && !/\d\.\d{2}(?!\d)/.test(line) && !/^\s*\d{2,}[A-Z0-9.\-]*(\s{2,}|[,|\t])/i.test(line);
+}
+
 function isNoise(line: string): boolean {
-  return NOISE.some((r) => r.test(line));
+  return NOISE.some((r) => r.test(line)) || isPageHeader(line);
 }
 
 function normalizeHeader(s: string): string {
@@ -113,8 +119,10 @@ function parseDelimited(text: string, delim: string, format: Format): Table {
   let skipped = headerIdx;
   for (let i = headerIdx + 1; i < raw.length; i++) {
     const cells = raw[i].map((c) => c.trim());
-    const joined = cells.join(' ');
-    if (!cells.some((c) => c) || isNoise(joined) || isNoise(cells.find((c) => c) || '')) { skipped++; continue; }
+    const filled = cells.filter((c) => c);
+    // A row with most of its columns filled is data even when its description mentions a page number.
+    const pageHeader = filled.length <= Math.max(2, headers.length / 2) && isPageHeader(cells.join('\t'));
+    if (!filled.length || pageHeader || NOISE.some((r) => r.test(cells.join(' ')) || r.test(filled[0]))) { skipped++; continue; }
     if (cells.map(normalizeHeader).join('|') === headerKey) { skipped++; continue; }
     while (cells.length < headers.length) cells.push('');
     rows.push(cells.slice(0, headers.length));
@@ -162,7 +170,7 @@ function parseFixed(text: string): Table {
     data.push({ line: l, no: i + 1 });
   }
 
-  const width = Math.max(headerLine.length, ...data.map((d) => d.line.length));
+  const width = data.reduce((w, d) => Math.max(w, d.line.length), headerLine.length);
   const occupied = new Array<boolean>(width).fill(false);
   for (const s of [headerLine, ...data.map((d) => d.line)]) {
     for (let p = 0; p < s.length; p++) if (s[p] !== ' ') occupied[p] = true;
@@ -202,7 +210,11 @@ function parseFixed(text: string): Table {
 }
 
 export function parseText(input: string): Table {
-  const text = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\f/g, '');
+  if (/^PK\u0003\u0004/.test(input) || input.startsWith('ÐÏ\u0011à')) {
+    throw new ParseError('This is an Excel workbook. In Excel choose File > Save As, pick "CSV (Comma delimited)", and upload that file.');
+  }
+  // NULs are left over when a UTF-16 file was read as plain text.
+  const text = input.replace(/\0/g, '').replace(/^[\uFEFF\uFFFD]+/, '').replace(/\r\n?/g, '\n').replace(/\f/g, '');
   if (!text.trim()) throw new ParseError('This file is empty.');
   const lines = text.split('\n');
   const delim = detectDelimiter(lines.filter((l) => !isNoise(l)));
