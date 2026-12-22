@@ -1,0 +1,57 @@
+SAMPLE MOTORS INC                      CHART OF ACCOUNTS LISTING       RUN 12/01/26 06:14    PAGE 1
+
+ACCT    DESCRIPTION                         TYPE  DEPT        SCHED
+--------------------------------------------------------------------
+200     CASH IN BANK - OPERATING            A     ADMIN       
+202     PETTY CASH                          A     ADMIN       
+205     CONTRACTS IN TRANSIT                A     F&I         10
+220     ACCOUNTS RECEIVABLE - CUSTOMERS     A     SERVICE     11
+222     WARRANTY CLAIMS RECEIVABLE          A     SERVICE     12
+226     FACTORY RECEIVABLE - INCENTIVES     A     ADMIN       13
+231     NEW VEHICLE INVENTORY               A     NEW         14
+240     USED VEHICLE INVENTORY              A     USED        15
+242     PARTS INVENTORY                     A     PARTS       
+250     PREPAID EXPENSES                    A     ADMIN       
+270     FURNITURE AND EQUIPMENT             A     ADMIN       
+271     ACCUMULATED DEPRECIATION            A     ADMIN       
+300     ACCOUNTS PAYABLE - TRADE            L     ADMIN       16
+310     FLOOR PLAN NOTES PAYABLE - NEW      L     NEW         17
+311     FLOOR PLAN NOTES PAYABLE - USED     L     USED        18
+320     CUSTOMER DEPOSITS                   L     ADMIN       19
+330     SALES TAX PAYABLE                   L     ADMIN       
+333     PAYROLL TAXES PAYABLE               L     ADMIN       
+335     ACCRUED TECHNICIAN PAY              L     SERVICE     
+340     TRADE-IN PAYOFFS PAYABLE            L     USED        20
+370     CAPITAL STOCK                       C     ADMIN       
+380     RETAINED EARNINGS                   C     ADMIN       
+400     SALES - NEW VEHICLES RETAIL         S     NEW         
+410     SALES - USED VEHICLES RETAIL        S     USED        
+415     SALES - USED VEHICLES WHOLESALE     S     USED        
+
+SAMPLE MOTORS INC                      CHART OF ACCOUNTS LISTING       RUN 12/01/26 06:14    PAGE 2
+
+ACCT    DESCRIPTION                         TYPE  DEPT        SCHED
+--------------------------------------------------------------------
+440     F&I INCOME - FINANCE RESERVE        S     F&I         
+445     F&I INCOME - SERVICE CONTRACTS      S     F&I         
+460     SALES - CUSTOMER PAY LABOR          S     SERVICE     
+462     SALES - WARRANTY LABOR              S     SERVICE     
+470     SALES - PARTS                       S     PARTS       
+600     COST - NEW VEHICLES RETAIL          K     NEW         
+610     COST - USED VEHICLES RETAIL         K     USED        
+615     COST - USED VEHICLES WHOLESALE      K     USED        
+645     COST - SERVICE CONTRACTS            K     F&I         
+660     COST - CUSTOMER PAY LABOR           K     SERVICE     
+662     COST - WARRANTY LABOR               K     SERVICE     
+670     COST - PARTS                        K     PARTS       
+010     SALES COMPENSATION - NEW            E     NEW         
+011     ADVERTISING - NEW                   E     NEW         
+012     ADVERTISING - USED                  E     USED        
+013     FLOOR PLAN INTEREST                 E     NEW         
+020     SERVICE POLICY ADJUSTMENTS          E     SERVICE     
+030     OFFICE SALARIES                     E     ADMIN       
+031     RENT                                E     ADMIN       
+032     UTILITIES                           E     ADMIN       
+034     DEPRECIATION                        E     ADMIN       
+
+*** END OF REPORT ***  46 RECORDS LISTED
