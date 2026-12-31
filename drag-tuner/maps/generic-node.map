@@ -1,0 +1,15 @@
+# TopDawg sensor layout, 500 kbit/s, big-endian. Send each message every 10 to 20 ms.
+# can-id channel start bytes order sign scale offset
+0x600 RPM    0 2 be u 1     0
+0x600 MAP    2 2 be u 0.1   0
+0x600 TPS    4 2 be s 0.1   0
+0x600 LAMBDA 6 2 be u 0.001 0
+0x601 DS     0 2 be u 1     0
+0x601 MPH    2 2 be u 0.1   0
+0x601 OIL    4 2 be u 0.1   0
+0x601 FUEL   6 2 be u 0.1   0
+0x602 CLT    0 2 be s 0.1   0
+0x602 IAT    2 2 be s 0.1   0
+0x602 BATT   4 2 be u 0.01  0
+0x602 TBRAKE 6 1 be u 1     0
+0x602 ARM    7 1 be u 1     0

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>TopDawg Track Tuner</title>
+<meta name="claude:search" content="A drag racing tuner dashboard with a simulated car. Pick a car, a track condition and a tuner mode, run the quarter mile, and see live engine readings and each fuel, timing and boost correction drawn along the track. Other tabs edit the tune, show the wiring harness pin by pin, and explain installation. Also known as an onboard tuning computer, engine telemetry dash or data logger.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>/*FONT*/
+/*STYLE*/</style></head><body>
+<header>
+  <h1>TopDawg Track Tuner</h1>
+  <nav aria-label="Sections"><a href="#run">Run</a><a href="#tune">Tune</a><a href="#harness">Harness</a><a href="#install">Install</a></nav>
+</header>
+<p id="link" role="status" hidden></p>
+
+<main id="run">
+  <section class="track" aria-label="The run">
+    <form id="demo">
+      <label>Car<select id="car"><option value="0">Turbo V8</option><option value="1">Nitrous small-block</option><option value="2">Naturally aspirated</option></select></label>
+      <label>Situation<select id="scene"><option value="0">Good track</option><option value="1" selected>Slick from 25 to 260 ft</option><option value="2">Fuel map too lean</option><option value="3">Fuel pump fading</option><option value="4">O2 sensor fails</option><option value="5">Oil pressure drops</option></select></label>
+      <label>Tuner<select id="mode"><option value="0">Log only</option><option value="1">Timed curves</option><option value="2" selected>Live correction</option></select></label>
+      <button id="go">Run it</button>
+    </form>
+    <div class="clock"><p id="state"></p><p><b id="et">0.00</b> s</p><p><b id="mph">0</b> mph</p><p><b id="ft">0</b> ft</p></div>
+    <div id="strip"></div>
+    <label class="scrub"><span>Move through the run</span><input id="scrub" type="range" min="0" max="0" value="0"></label>
+    <p id="fault" role="status"></p>
+  </section>
+
+  <section>
+    <div id="gauges"></div>
+    <div class="two">
+      <div><h2>What the tuner is doing</h2><div id="acts"></div></div>
+      <div><h2>Every adjustment this run</h2><div class="scroll log" tabindex="0" aria-label="Adjustments"><table><thead><tr><th>Time</th><th>What</th><th>Change</th><th>Why</th></tr></thead><tbody id="log"></tbody></table></div></div>
+    </div>
+  </section>
+  <section><h2>Reading against target</h2><p class="key"><i class="line"></i>Reading <i class="dash"></i>Target or limit</p><div id="charts"></div></section>
+  <section id="compare"><h2>Same car, same track, three tuner modes</h2><div id="bars"></div>
+    <p class="small">The car here is a simulation with made-up numbers. It shows how the tuner reacts. It does not predict your times. The control code is the same code that goes in the box.</p></section>
+</main>
+
+<main id="tune" hidden>
+  <section><h2>Tune</h2><p>Changes save as you make them, and are locked from the moment the car is armed until it is disarmed. The box refuses anything outside the limits shown.</p>
+    <p id="saved" role="status"></p>
+    <p class="row"><button id="undo" type="button" class="quiet" disabled>Undo</button></p></section>
+  <section><h2>Curves by run time</h2><div id="pick" class="row" role="group" aria-label="Curve"></div><div id="curve"></div><div class="scroll"><table id="points"></table></div></section>
+  <section id="learned"><h2>For the ECU's own fuel map</h2><p>This is how much fuel the tuner had to add or remove on the last run. Put it in the ECU's base map and the next run needs less help.</p><div class="scroll"><table id="learn"></table></div></section>
+  <section><h2>Settings</h2><div id="params"></div></section>
+  <section><h2>Tune file</h2><p>Copy this text to keep a tune or move it to another car. Paste a tune over it and load it to use it.</p>
+    <textarea id="file" rows="10" spellcheck="false" aria-label="Tune file"></textarea>
+    <p class="row"><button id="copy" type="button">Copy tune</button><button id="load" type="button" class="quiet">Load tune</button></p></section>
+</main>
+
+<main id="harness" hidden>
+  <section><h2>One box, three plugs, five branches</h2>
+    <p>The box mounts in the cabin, away from heat and at least a foot from ignition parts. Every sensor and output comes back to one of three sealed plugs, each keyed so it only fits its own socket.</p>
+    <div class="scroll" id="map" tabindex="0" aria-label="Harness layout"></div></section>
+  <section><h2>Pin by pin</h2>
+    <p class="row" id="plug" role="group" aria-label="Plug"></p>
+    <label class="find">Find a wire, part or color<input id="find" type="search" placeholder="fuel pressure"></label>
+    <p id="plugnote"></p><div id="pins"></div></section>
+  <section><h2>How it keeps the car safe</h2><div class="rules">
+    <div><h3>The arm switch is real hardware</h3><p>It cuts the 12 V to the boost and nitrous solenoids through relay 1. If the software hangs, the switch still works.</p></div>
+    <div><h3>Nitrous needs two devices to agree</h3><p>Solid-state relays can fail switched on. Relay 2 sits ahead of it, and the box drops both.</p></div>
+    <div><h3>No power means no boost added</h3><p>The solenoid is plumbed so that with no signal the wastegate opens at spring pressure.</p></div>
+    <div><h3>A dead trim wire changes nothing</h3><p>The trim outputs rest at 2.5 V. The ECU ignores anything below 0.25 V or above 4.75 V.</p></div>
+    <div><h3>Sensor ground stays separate</h3><p>Sensors return to the box, never to the chassis. Power grounds all meet at one stud wired to the battery.</p></div>
+    <div><h3>Shields ground at one end</h3><p>Lambda, CAN and speed signals run in shielded or twisted cable. The drain connects at the box and is sealed off at the far end.</p></div></div></section>
+  <section><h2>Build it in this order</h2><ol>
+    <li>Mount the box, sensors and switches, then measure every run with string. The lengths here are for a typical door car with the battery in the trunk.</li>
+    <li>Cut from the wire list. Label both ends of each wire with its number before it goes in the loom.</li>
+    <li>Twist CAN high and low together, about one turn an inch, and keep the ECU stub under a foot.</li>
+    <li>Crimp splices and seal them with glue-lined sleeve, staggered so the loom has no lump. Do not solder where the loom can flex.</li>
+    <li>Crimp contacts with the correct tool and pull-test each one. Fill spare holes with sealing plugs and fit the wedge.</li>
+    <li>Sleeve the loom and clamp it within 6 inches of each plug. Leave a drip loop and enough slack for one repair.</li>
+    <li>With the box unplugged and the power off, check every wire end to end, and that no pin is shorted to its neighbor. J3 pins 1 and 2 read 120 Ω with the display connected. Plug the box in and the same pair reads 60 Ω at the ECU.</li>
+    <li>With the box still unplugged and the key on: J1 pins 1 and 4 read 12 V, and pins 2 and 3 read ground. J1 pins 5, 7, 8, 9 and 10 can also show 12 V, through the part they switch. J2 must show no battery voltage on any pin. On J3 only pin 8 (trans brake on) and pin 9 (armed) may.</li></ol></section>
+  <section><h2>Wire list</h2><p class="row"><button id="csv" type="button">Copy wire list for a spreadsheet</button><span id="copied" role="status"></span></p><div class="scroll"><table id="wires"></table></div><h3>Fuses</h3><div class="scroll"><table id="fuses"></table></div></section>
+</main>
+
+<main id="install" hidden>
+  <section><h2>Check your class rules first</h2><p>Many classes, including NHRA nitro classes, forbid changing the tune from driveshaft, wheel-speed or lambda readings during a run, and allow those sensors for logging only. That is why there are three modes. Read the current rulebook for your class and ask tech before you turn on anything past log only. This is for race vehicles on a closed track.</p>
+    <div class="rules"><div><h3>Log only</h3><p>Records everything and touches nothing. Every new box and every supplied tune starts here.</p></div><div><h3>Timed curves</h3><p>Plays a boost, timing and nitrous plan against the clock. Ignores the sensors, except for the engine-protection stops.</p></div><div><h3>Live correction</h3><p>Adds fuel when lean, pulls timing and boost when the tire spins, and holds the boost target.</p></div></div></section>
+  <section><h2>It works with the ECU you have</h2><p>The tuner never fires an injector or a coil. The engine's ECU keeps that job, and the tuner sends it small trims with hard limits. So it fits any car whose ECU can do one of these:</p>
+    <div class="rules"><div><h3>Read a 0 to 5 V input</h3><p>Wire the fuel and timing trim outputs to two spare ECU inputs. Set each as a trim table: 0.5 V is −20% fuel or −25°, 2.5 V is no change, 4.5 V is +20%. The tuner never adds timing.</p></div><div><h3>Read CAN trims</h3><p>Use message 0x6E4 for the trims. Message layouts are in the project's docs.</p></div><div><h3>Neither</h3><p>You still get logging, boost and nitrous control, engine protection and the display. Fuel and timing stay with the ECU.</p></div></div>
+    <p>To read an ECU's own sensors over CAN, write a short map file with one line for each signal. No code changes.</p></section>
+  <section><h2>Three pieces of software</h2><div class="rules"><div><h3>Control box</h3><p>A small C program with no operating system. It runs the control loop 200 times a second and restarts safely if it ever stalls.</p></div><div><h3>In-car display</h3><p>Any small Linux computer with a CAN port runs <code>topdawg --can can0 --monitor</code> and shows this page.</p></div><div><h3>This page</h3><p>One file that opens in any browser on a phone, tablet or laptop, with no internet. Opened by itself, it runs the demo car.</p></div></div></section>
+  <section><h2>First time in a car</h2><ol>
+    <li>On the bench, with no solenoids connected, check that each switch and sensor shows the right reading.</li>
+    <li>Unplug each sensor in turn. The warning must show, and its control must let go.</li>
+    <li>Pull the box's fuse with the engine idling. The engine must not change.</li>
+    <li>With the nitrous bottle closed and lines empty, check that the arm switch kills every solenoid.</li>
+    <li>Make at least three passes in log only. Set the driveshaft limit about 10% above a clean pass, and the oil and fuel limits below what you saw.</li>
+    <li>Move to timed curves, then to live correction with small limits: 3% fuel and 4° of timing. Widen them only when the log shows they were right.</li></ol>
+    <p>The core and the PC program have been tested on simulated and recorded data only. No control box has been built, and nothing here has run on an engine.</p></section>
+</main>
+<script>/*DATA*/</script>
+<script>/*APP*/</script>
+</body></html>
