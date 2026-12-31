@@ -1,0 +1,10 @@
+# NOT CHECKED - see README.md. MegaSquirt simplified dash broadcast, base id 1512 (0x5E8).
+# Trans brake, arm, driveshaft and wheel speed are not in it: wire those to the box.
+# can-id channel start bytes order sign scale offset
+0x5E8 MAP    0 2 be s 0.1       0
+0x5E8 RPM    2 2 be u 1         0
+0x5E8 CLT    4 2 be s 0.1       0
+0x5E8 TPS    6 2 be s 0.1       0
+0x5E9 IAT    4 2 be s 0.1       0
+0x5EA LAMBDA 1 1 be u 0.0068027 0   # AFR x 10, gasoline 14.7
+0x5EB BATT   0 2 be s 0.1       0

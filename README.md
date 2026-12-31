@@ -5,3 +5,8 @@ A luxury, single-page nail atelier. A six-question consultation (name, undertone
 Everything is saved on the client's own device (localStorage); there is no backend.
 
 Open `index.html` in a browser. No build step or dependencies.
+
+## Also in this repository
+
+- [`drag-tuner/`](drag-tuner/README.md): TopDawg Track Tuner, an on-board tuner for drag cars (software, dashboard and wiring harness).
+- [`what-to-eat/`](what-to-eat/README.md): the What to eat? app.
