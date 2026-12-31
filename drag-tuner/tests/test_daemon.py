@@ -92,6 +92,10 @@ def test_harness():
         "firmware pin not wired": lambda h: h["connectors"]["J1"]["pins"]["12"].pop("hal"),
         "swappable plugs": lambda h: h["connectors"]["J3"].update(plug="DTM06-12SA"),
     }
+    pins = (ROOT / "ports/teensy41/pins.h").read_text()
+    assert harness.check_board({"AIN_MAP"}, pins) == []
+    assert harness.check_board({"AIN_MAP"}, pins.replace("PIN_AIN_MAP 14", "PIN_AIN_MAP 15")), "shared Teensy pin"
+    assert harness.check_board({"AIN_NEW"}, pins), "signal with no Teensy pin"
     for name, f in breaks.items():
         h = copy.deepcopy(good)
         f(h)

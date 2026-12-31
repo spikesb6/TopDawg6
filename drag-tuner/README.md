@@ -46,11 +46,12 @@ automatic adjustment for tire slip ([report](https://competitionplus.com/a-tsuna
 | Folder | Contents |
 |---|---|
 | `core/` | The control code. Plain C, no libraries, about 10 KB on a Cortex-M7. |
-| `ports/mcu/` | Control-box firmware. Write `hal.c` for your board; `hal.h` lists what it needs. |
+| `ports/mcu/` | Control-box firmware. `car.h` holds your car's sensor settings, and `hal.h` lists what a board must provide. |
+| `ports/teensy41/` | The code for the recommended board, a Teensy 4.1. See the [control box guide](docs/CONTROL-BOX.md). |
 | `daemon/` | `topdawg`, the Linux program for the in-car display and the bench. |
 | `dashboard/`, `dist/` | The dashboard source, and the one-file build. |
 | `harness/` | `harness.json` is the source. `build/` has the [pinout](harness/build/PINOUT.md) and [wire list](harness/build/wire-list.csv). |
-| `maps/` | One small text file per ECU, for reading its CAN messages. |
+| `maps/` | One small text file per ECU, for reading its CAN messages. The PC program reads them; `tools/map_to_c.py` turns one into code for the box. |
 | `profiles/` | Three example tunes, log only. |
 | `sim/`, `tests/` | The demo car and the checks. |
 
@@ -81,8 +82,8 @@ data sheets. Confirm connector part numbers and keying with your supplier before
 
 ## Still to do before a car
 
-1. Choose a control board and write `hal.c`. Outputs must be off at power-up and through a watchdog reset.
-2. Build the box: 5 V and 12 V sensor supplies with current limits, reverse-battery and load-dump protection, low-side drivers with clamps.
-3. Set the sensor scaling at the top of `ports/mcu/main.c` from your sensors' data sheets.
+1. Build the carrier board in [docs/CONTROL-BOX.md](docs/CONTROL-BOX.md), after checking its parts against their data sheets.
+2. Set your sensors and wheel size in `ports/mcu/car.h`, and load the program.
+3. Pass the bench test in that guide, including the watchdog step.
 4. Check the MegaSquirt map, or write one for your ECU.
 5. Follow the first-time steps on the dashboard's Install page, starting on the bench.

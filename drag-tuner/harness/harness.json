@@ -39,7 +39,7 @@
    "plug": "DTM06-12SA",
    "wedge": "WM-12S",
    "pins": {
-    "1": {"name": "5 V sensor supply", "use": "Limited to 0.25 A in the box"},
+    "1": {"name": "5 V sensor supply", "use": "Limited to 0.05 A in the box"},
     "2": {"name": "Sensor ground", "use": "Never tie to the chassis"},
     "3": {"name": "Manifold pressure", "use": "0.5–4.5 V", "hal": "AIN_MAP"},
     "4": {"name": "Fuel pressure", "use": "0.5–4.5 V", "hal": "AIN_FUEL"},

@@ -27,7 +27,7 @@ Box side DTM13-12PA, harness plug DTM06-12SA, wedge WM-12S.
 
 | Pin | Signal | Detail | Wire | Color | AWG | Goes to |
 |---|---|---|---|---|---|---|
-| 1 | 5 V sensor supply | Limited to 0.25 A in the box | W36 | GRY/ORG | 20 | 5 V splice |
+| 1 | 5 V sensor supply | Limited to 0.05 A in the box | W36 | GRY/ORG | 20 | 5 V splice |
 | 2 | Sensor ground | Never tie to the chassis | W40 | BLK/WHT | 20 | Sensor ground splice |
 | 3 | Manifold pressure | 0.5–4.5 V | W46 | GRN | 20 | Manifold pressure sensor, SIG |
 | 4 | Fuel pressure | 0.5–4.5 V | W47 | GRN/WHT | 20 | Fuel pressure sensor, SIG |

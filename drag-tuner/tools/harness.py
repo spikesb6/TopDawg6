@@ -68,10 +68,19 @@ def check(h):
 
     # Every input and output the firmware uses must be on a pin, once.
     hal = set(re.findall(r"\b(?:AIN|FIN|DIN|PWM|OUT|DAC)_[A-Z0-9_]+\b", (ROOT / "ports/mcu/hal.h").read_text()))
+    hal = {x for x in hal if not x.endswith("_COUNT")}
     used = Counter(p["hal"] for c in boxes.values() for p in c["pins"].values() if "hal" in p)
     for x in hal - set(used): bad.append(f"firmware pin {x} is not in the harness")
     for x in set(used) - hal: bad.append(f"harness pin {x} is not in the firmware")
     bad += [f"firmware pin {x} is wired twice" for x, n in used.items() if n > 1]
+    return bad + check_board(hal, (ROOT / "ports/teensy41/pins.h").read_text())
+
+
+def check_board(hal, text):
+    """Every signal has its own pin on the Teensy."""
+    pins = dict(re.findall(r"#define PIN_(\w+) (\d+)", text))
+    bad = [f"{x} has no Teensy pin" for x in sorted(hal - set(pins))]
+    bad += [f"Teensy pin {n} is used {k} times" for n, k in Counter(pins.values()).items() if k > 1]
     return bad
 
 
