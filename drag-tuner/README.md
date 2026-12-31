@@ -45,7 +45,7 @@ automatic adjustment for tire slip ([report](https://competitionplus.com/a-tsuna
 
 | Folder | Contents |
 |---|---|
-| `core/` | The control code. Plain C, no libraries, about 11 KB on a Cortex-M7. |
+| `core/` | The control code. Plain C, no libraries, about 10 KB on a Cortex-M7. |
 | `ports/mcu/` | Control-box firmware. Write `hal.c` for your board; `hal.h` lists what it needs. |
 | `daemon/` | `topdawg`, the Linux program for the in-car display and the bench. |
 | `dashboard/`, `dist/` | The dashboard source, and the one-file build. |
